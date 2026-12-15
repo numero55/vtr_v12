@@ -1,8 +1,8 @@
 // VITTORIA V12 — application: state, car simulation, controls, panels
 import { AudioEngine } from './audio.js';
 import { Transport, RELEASES } from './sequencer.js';
-import { FACTORY, MODES, ENGINES, OSCS, OSC_LABEL, RANGES, sanitize, clone, toDNA, fromDNA, variation, combine, morph as morphPresets, genesis } from './presets.js';
-import { NOTE_NAMES, SCALE_NAMES, PROGS, chordFromNote, noteToDeg, degToNote, noteName } from './music.js';
+import { FACTORY, PACKS, MODES, ENGINES, OSCS, OSC_LABEL, RANGES, sanitize, clone, toDNA, fromDNA, variation, combine, morph as morphPresets, genesis } from './presets.js';
+import { NOTE_NAMES, SCALE_NAMES, PROGS, chordFromNote, noteToDeg, degToNote, noteName, midiToHz } from './music.js';
 import { view, Knob, Tach, Car, drawBoost, drawScope, buildKeys, toLocalDelta, toLocalPoint, stageRect } from './ui.js';
 import { initDownloads, deliver } from './recorder.js';
 
@@ -32,10 +32,12 @@ function fit() {
   const vp = document.getElementById('viewport'), W = vp.clientWidth || innerWidth, H = vp.clientHeight || innerHeight, portrait = H > W * 1.15;
   // phone held upright: dedicated thumb layout (430x820), no rotation
   const phone = portrait && W < 620;
-  if (phone !== view.phone) { view.phone = phone; stage.classList.toggle('phone', phone); if (keysReady) rebuildKeys(); }
+  if (phone !== view.phone) { view.phone = phone; stage.classList.toggle('phone', phone); if (!phone) stage.style.height = ''; if (keysReady) rebuildKeys(); }
   if (phone) {
-    const s = Math.min(W / 430, H / 820); view.rot = false; view.s = s;
-    view.tx = (W - 430 * s) / 2; view.ty = Math.max(0, (H - 820 * s) / 2);
+    // taller screens get a taller stage: all the extra height goes to the keys
+    const sW = W / 430, dh = H / sW >= 820 ? Math.min(1000, Math.floor(H / sW)) : 820, s = dh > 820 ? sW : Math.min(sW, H / 820);
+    view.rot = false; view.s = s; stage.style.height = dh + 'px';
+    view.tx = (W - 430 * s) / 2; view.ty = Math.max(0, (H - dh * s) / 2);
     stage.style.setProperty('--tf', `translate(${view.tx}px,${view.ty}px) scale(${s})`);
     return;
   }
@@ -283,9 +285,11 @@ function setDriveMode(i) {
   if (i === 3) { transport.arp.on = true; ctl.cruise = true; $('#cruiseBtn').classList.add('on'); for (const a of active.values()) a.notes.forEach(x => latched.add(x)); if (app.engineOn) transport.ensure(); updateTransportUI(); }
   msg(names[i]);
 }
-function allPresets() { return [...FACTORY, ...userBank]; }
+const BUILTIN = [...FACTORY, ...PACKS];
+function allPresets() { return [...BUILTIN, ...userBank]; }
 function loadPreset(p, idx) {
   app.preset = sanitize(p); app.presetIdx = idx;
+  if (p.oct != null) { setOct(p.oct); app.octAuto = true; } else if (app.octAuto) { setOct(0); app.octAuto = false; }
   for (const k in macros) macros[k].set(app.preset.m[k]);
   if (app.preset.mode !== app.mode) setMode(app.preset.mode, false);
   refreshDisplays(); dirty(); if (panelOpen === 'adv') openPanel('adv'); if (panelOpen === 'dna') openPanel('dna');
@@ -389,8 +393,8 @@ function computeParams(o) {
     cut: r3(clamp(m.filter * .86 + .08 + (ov.cutAdd || 0) * .08, 0, 1)), res: r3(a.res), envAmt: r3(x.env), fsus: r3(x.fsus),
     drive: r3(m.drive * (dm === 0 ? .75 : 1)), slope: x.slope, choir: r3(m.space * .3 + (ov.spaceAdd || 0)), vowel: r3(x.vowel), motion: r3(clamp(m.motion + (dm === 2 ? .15 : 0), 0, 1)),
     lfoRate: r3(x.lfo * (.4 + m.motion * 1.2)), detune: r3(a.detune), A: a.A, D: r3(a.D * (dm === 1 ? .7 : 1)), S: r3(a.S), R: r3(a.R),
-    glide: r3(a.glide + (dm === 2 ? .06 : 0) + (ov.glide || 0)), sub: r3(x.sub), fmr: r3(x.fmr), fmi: r3(x.fmi), wt: r3(x.wt), grain: r3(x.grain), gspread: r3(x.gspread), pdecay: r3(x.pdecay), bright: r3(x.bright),
-    stereo: r3(a.stereo), vol: r3(clamp(a.vol * ({ pluck: 1.7, grain: 1.35, fm: .9 }[p.osc] || 1) * (1 + Math.max(0, morph - .5) * .9) * (1 - m.drive * .25), 0, 1.4)),
+    glide: r3(a.glide + (dm === 2 ? .06 : 0) + (ov.glide || 0)), penv: r3(x.penv || 0), sub: r3(x.sub), fmr: r3(x.fmr), fmi: r3(x.fmi), wt: r3(x.wt), grain: r3(x.grain), gspread: r3(x.gspread), pdecay: r3(x.pdecay), bright: r3(x.bright),
+    stereo: r3(a.stereo), vol: r3(clamp(a.vol * (p.pack === 'BASS' ? 1.7 : 1) * ({ pluck: 1.7, grain: 1.35, fm: .9 }[p.osc] || 1) * (1 + Math.max(0, morph - .5) * .9) * (1 - m.drive * .25), 0, 1.4)),
     rpm: Math.round(sim.rpm), thr: r3(ctl.thr), boost: r3(sim.boost), nitro, traction: r3(ctl.traction * (dm === 2 ? .45 : 1)), gear: ctl.gear, keyLock: ctl.keyLock ? 1 : 0, dmode: dm, drift: dm === 2 ? 1 : 0,
     engLvl: r3(ov.engLvl != null ? ov.engLvl : ctl.idle * (dm === 0 ? .7 : 1) * .8), engOn: app.engineOn ? 1 : 0, engReal: ov.engReal != null ? ov.engReal : (ctl.explicit ? 1 : 0), engCut: sim.engCut, lim: sim.lim ? 1 : 0, limRate: r3(sim.limRate || 13),
     droneNote: rootN, cutOff: r3(sim.cutOff), driveAdd: r3(ov.driveAdd || 0), pitchOff: r3(app.bend || 0), maxV: ctl.maxV,
@@ -496,9 +500,36 @@ function paramKnob(parent, g, k, name, fmt) {
 function openPanel(name) {
   panelOpen = name; panel.hidden = false; pbody.innerHTML = '';
   for (const b of document.querySelectorAll('#nav [data-panel]')) b.classList.toggle('on', b.dataset.panel === name);
-  ({ adv: panelAdv, seq: panelSeq, drop: panelDrop, dna: panelDNA, setup: panelSetup })[name]();
+  ({ kit: panelKit, adv: panelAdv, seq: panelSeq, drop: panelDrop, dna: panelDNA, setup: panelSetup })[name]();
 }
 const sec = (v) => v < 1 ? Math.round(v * 1000) + 'ms' : v.toFixed(2) + 's';
+const KITS = {
+  TRAP: [['k808', '808', 0], ['kick', 'KICK', 1], ['snare', 'SNARE', 1.15], ['clap', 'CLAP', 1], ['hat', 'HAT', 1], ['ohat', 'OPEN HAT', 1], ['rim', 'RIM', 1], ['crash', 'CRASH', 1]],
+  RAP: [['kick', 'KICK', 1], ['sub', 'SUB', 0], ['snare', 'SNARE', .85], ['clap', 'CLAP', 1], ['hat', 'HAT', 1], ['ohat', 'OPEN HAT', 1], ['rim', 'RIM', 1], ['metal', 'PERC', 1.3]],
+  ROCK: [['rkick', 'KICK', 1], ['rsnare', 'SNARE', 1], ['tom', 'TOM HI', 1.4], ['tom', 'TOM MID', 1], ['tom', 'FLOOR', .7], ['hat', 'HAT', 1], ['ride', 'RIDE', 1], ['crash', 'CRASH', 1]],
+};
+function panelKit() {
+  $('#ptitle').textContent = 'PACK · DRUM · BASSI · KEYS';
+  const T = transport;
+  choice('DRUM KIT', Object.keys(KITS), T.beat.kit, (v) => { T.beat.kit = v; openPanel('kit'); });
+  const pads = el('div', 'pads'); pbody.appendChild(pads);
+  for (const [kind, name, pitch] of KITS[T.beat.kit]) {
+    const b = el('button', 'pad', name);
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); if (!needEngine()) return;
+      const tune = T.tune808();
+      audio.drum(kind, 1, 0, pitch || (kind === 'sub' ? tune * 45 / 55 : tune));
+      b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 110);
+    });
+    pads.appendChild(b);
+  }
+  const beatBtn = btn(T.beat.on ? 'BEAT ON' : 'BEAT OFF', () => { if (!needEngine()) return; T.beat.on = !T.beat.on; if (T.beat.on) T.ensure(); openPanel('kit'); msg(T.beat.on ? 'Beat ' + T.beat.kit + ' a ' + T.bpm + ' BPM' : 'Beat fermo'); });
+  if (T.beat.on) beatBtn.classList.add('on');
+  row('BEAT PRONTO', beatBtn);
+  const list = (label, pack) => { const r = row(label); PACKS.forEach((p, i) => { if (p.pack !== pack) return; const b = btn(p.name, () => { loadPreset(p, FACTORY.length + i); msg(p.name); openPanel('kit'); }); if (app.preset.name === p.name) b.classList.add('on'); r.appendChild(b); }); };
+  list('BASSI E 808', 'BASS'); list('TRAP KEYS', 'KEYS');
+  pbody.appendChild(el('p', 'note', 'I pad suonano il kit scelto; 808 e SUB sono intonati sulla tonalità impostata in alto. BEAT PRONTO fa partire un ritmo del kit ai BPM attuali, e ci suoni sopra. I bassi spostano da soli la tastiera nel registro grave. Sono tutti suoni originali, sintetizzati dal motore del V12.'));
+}
 function panelAdv() {
   $('#ptitle').textContent = 'ADVANCED · ' + app.preset.name;
   choice('OSCILLATORE', OSCS.map(o => OSC_LABEL[o]), OSC_LABEL[app.preset.osc], (_, i) => { app.preset.osc = OSCS[i]; dirty(); });
@@ -507,7 +538,7 @@ function panelAdv() {
   paramKnob(r1, 'a', 'res', 'RESONANCE'); paramKnob(r1, 'a', 'detune', 'DETUNE'); paramKnob(r1, 'a', 'vol', 'VOLUME'); paramKnob(r1, 'a', 'delay', 'DELAY'); paramKnob(r1, 'a', 'fb', 'FEEDBACK'); paramKnob(r1, 'a', 'stereo', 'STEREO'); paramKnob(r1, 'a', 'glide', 'GLIDE', sec);
   const r2 = row(null); r2.classList.add('pgrid');
   paramKnob(r2, 'x', 'sub', 'SUB OSC'); paramKnob(r2, 'x', 'env', 'ENV→FILT'); paramKnob(r2, 'x', 'fsus', 'F.SUSTAIN'); paramKnob(r2, 'x', 'lfo', 'LFO RATE', (v) => v.toFixed(2) + 'Hz'); paramKnob(r2, 'x', 'vowel', 'VOWEL', (v) => 'AEIOU'[Math.min(4, Math.round(v))]);
-  paramKnob(r2, 'x', 'wt', 'WT POS'); paramKnob(r2, 'x', 'fmr', 'FM RATIO', (v) => v.toFixed(2)); paramKnob(r2, 'x', 'fmi', 'FM INDEX'); paramKnob(r2, 'x', 'grain', 'GRAIN'); paramKnob(r2, 'x', 'gspread', 'SPREAD'); paramKnob(r2, 'x', 'pdecay', 'PLUCK DEC', sec); paramKnob(r2, 'x', 'bright', 'BRIGHT');
+  paramKnob(r2, 'x', 'wt', 'WT POS'); paramKnob(r2, 'x', 'fmr', 'FM RATIO', (v) => v.toFixed(2)); paramKnob(r2, 'x', 'fmi', 'FM INDEX'); paramKnob(r2, 'x', 'grain', 'GRAIN'); paramKnob(r2, 'x', 'gspread', 'SPREAD'); paramKnob(r2, 'x', 'pdecay', 'PLUCK DEC', sec); paramKnob(r2, 'x', 'penv', 'PITCH ENV', (v) => v.toFixed(1) + 'st'); paramKnob(r2, 'x', 'bright', 'BRIGHT');
   choice('FILTRO', ['12 dB', '24 dB'], app.preset.x.slope === 24 ? '24 dB' : '12 dB', (_, i) => { app.preset.x.slope = i ? 24 : 12; dirty(); });
   choice('SUONO AUTO', ['ESPLICITO', 'MUSICALE'], ctl.explicit ? 'ESPLICITO' : 'MUSICALE', (_, i) => { ctl.explicit = i === 0; save(); });
   choice('POLIFONIA', [6, 8, 12], ctl.maxV, (v) => { ctl.maxV = v; save(); });
@@ -578,13 +609,13 @@ function panelDNA() {
   mr.oninput = () => { if (!slotA || !slotB) return; app.preset = morphPresets(slotA, slotB, mr.value / 100); for (const k in macros) macros[k].set(app.preset.m[k]); dirty(); };
   row('MORPH A↔B', mr);
   const nm = el('input'); nm.value = app.preset.name; nm.maxLength = 18;
-  row('SALVA', nm, btn('SALVA NEL BANCO', () => { const p = sanitize({ ...app.preset, name: nm.value }); userBank.push(p); save(); loadPreset(p, FACTORY.length + userBank.length - 1); msg('Salvato: ' + p.name); }),
+  row('SALVA', nm, btn('SALVA NEL BANCO', () => { const p = sanitize({ ...app.preset, name: nm.value }); userBank.push(p); save(); loadPreset(p, BUILTIN.length + userBank.length - 1); msg('Salvato: ' + p.name); }),
     btn('ESPORTA .JSON', async () => { const s = await deliver('vittoria-v12-presets.json', JSON.stringify({ v12: 1, presets: [app.preset, ...userBank] }, null, 1), 'application/json'); msg(s); }));
   const fi = el('input'); fi.type = 'file'; fi.accept = '.json,application/json';
   fi.onchange = async () => { try { const j = JSON.parse(await fi.files[0].text()); const list = (j.presets || []).map(sanitize); userBank.push(...list); save(); msg(list.length + ' preset importati'); openPanel('dna'); } catch { msg('File non valido'); } };
   row('IMPORTA .JSON', fi);
   const ul = el('div', 'ulist'); pbody.appendChild(ul);
-  userBank.forEach((p, i) => { const d = el('div'); d.appendChild(el('span', null, `${p.name} · ${p.mode}`)); d.appendChild(btn('CARICA', () => loadPreset(p, FACTORY.length + i))); d.appendChild(btn('ELIMINA', () => { userBank.splice(i, 1); save(); openPanel('dna'); })); ul.appendChild(d); });
+  userBank.forEach((p, i) => { const d = el('div'); d.appendChild(el('span', null, `${p.name} · ${p.mode}`)); d.appendChild(btn('CARICA', () => loadPreset(p, BUILTIN.length + i))); d.appendChild(btn('ELIMINA', () => { userBank.splice(i, 1); save(); openPanel('dna'); })); ul.appendChild(d); });
   if (!userBank.length) ul.appendChild(el('p', 'note', 'Nessun preset nel banco utente.'));
 }
 function panelSetup() {

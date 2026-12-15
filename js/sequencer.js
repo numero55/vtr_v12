@@ -13,6 +13,7 @@ export class Transport {
     this.seq = { on: false, steps: Array.from({ length: 16 }, (_, i) => ({ on: [0, 3, 6, 8, 10, 12, 14].includes(i), deg: [0, 0, 0, 2, 0, 4, 0, 0, 7, 0, 4, 0, 6, 0, 4, 0][i], acc: i % 4 === 0 })), tr: 0, gate: .5, bars: 1 };
     this.loop = { state: 'off', bars: 2, ev: [], start: 0, len: 32 };
     this.hot = { on: false, bar: 0, lap: 1 };
+    this.beat = { on: false, kit: 'TRAP' };
     this.drop = null; this.dropCfg = { bars: 4, rel: 2, intensity: .8, release: 'AUTO', explicit: true, auto: false, rec: false, quant: true };
     this.pending = []; // notes this transport turned on: [{n, off}]
     this.beatCb = null;
@@ -29,7 +30,7 @@ export class Transport {
   }
   stop() {
     this.running = false; clearInterval(this.timer); this.timer = null;
-    this.hot.on = false; this.arp.i = 0;
+    this.hot.on = false; this.beat.on = false; this.arp.i = 0;
     if (this.loop.state === 'rec') this.loop.state = this.loop.ev.length ? 'off' : 'off';
     this.a.synth && this.a.synth.port.postMessage({ type: 'clearq' });
     for (const p of this.pending) this.a.noteOff(p.n);
@@ -65,6 +66,7 @@ export class Transport {
 
     // HOT LAP
     if (this.hot.on) this.hotLap(step, t);
+    else if (this.beat.on) this.drumBeat(step, t);
     // ARP
     if (this.arp.on && !this.hot.on) {
       const every = 4 / this.arp.rate;
@@ -113,6 +115,42 @@ export class Transport {
       const per = Math.max(1, len * 2 - 2); const k = A.i % per; i = k < len ? k : per - k; A.i++;
     } else { i = Math.floor(Math.random() * len); }
     return Math.min(len - 1, Math.max(0, i));
+  }
+
+  /* ---------------- DRUM KIT BEATS ---------------- */
+  tune808() { return midiToHz(degToNote(this.app.root, this.app.scale, 0, 1)) / 45; }
+  drumBeat(step, t) {
+    const s = step % 16, bar = Math.floor(step / 16), spb = this.spb(), a = this.a;
+    switch (this.beat.kit) {
+      case 'TRAP': {
+        if ((bar % 2 ? [0, 6, 10] : [0, 10, 13]).includes(s)) { a.drum('k808', 1, t, this.tune808()); a.drum('kick', .55, t); }
+        if (s === 8) { a.drum('clap', .9, t); a.drum('snare', .45, t, 1.15); }
+        if (s % 2 === 0) a.drum('hat', s % 4 === 0 ? .5 : .34, t);
+        if (bar % 2 === 1 && s === 14) for (let i = 0; i < 6; i++) a.drum('hat', .24 + i * .04, t + i * spb / 3);
+        if (bar % 4 === 3 && s === 6) for (let i = 0; i < 4; i++) a.drum('hat', .3, t + i * spb / 2);
+        if (bar % 4 === 1 && s === 12) a.drum('ohat', .4, t);
+        break;
+      }
+      case 'RAP': {
+        const tt = t + (s % 2 ? spb * .28 : 0); // swing
+        if ([0, 7, 10].includes(s)) a.drum('kick', 1, tt);
+        if (s === 0) a.drum('sub', .7, tt, this.tune808() * 45 / 55);
+        if (s === 4 || s === 12) a.drum('snare', .9, tt, .85);
+        if (s === 12 && bar % 2) a.drum('clap', .4, tt);
+        if (s % 2 === 0 || (s === 15 && bar % 2)) a.drum('hat', s % 4 === 0 ? .45 : .3, tt);
+        if (bar % 4 === 3 && s === 6) a.drum('ohat', .35, tt);
+        break;
+      }
+      case 'ROCK': {
+        const fill = bar % 4 === 3 && s >= 12;
+        if (s === 0 && bar % 4 === 0) a.drum('crash', .6, t);
+        if ([0, 8, 10].includes(s)) a.drum('rkick', 1, t);
+        if (!fill && (s === 4 || s === 12)) a.drum('rsnare', 1, t);
+        if (!fill && s % 2 === 0) a.drum(bar % 8 >= 4 ? 'ride' : 'hat', s % 4 === 0 ? .5 : .35, t);
+        if (fill) a.drum('tom', .9, t, [1.4, 1.4, 1, .7][s - 12]);
+        break;
+      }
+    }
   }
 
   /* ---------------- HOT LAP ---------------- */

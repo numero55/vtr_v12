@@ -7,14 +7,14 @@ export const OSC_LABEL = { saw: 'SUPERSAW', square: 'PULSE', fm: 'FM', add: 'ADD
 export const RANGES = {
   m: { comb: [0, 1], harm: [0, 1], filter: [0, 1], drive: [0, 1], space: [0, 1], motion: [0, 1] },
   a: { A: [0.001, 3], D: [0.02, 4], S: [0, 1], R: [0.02, 6], res: [0, 0.9], detune: [0, 1], vol: [0.2, 0.9], delay: [0, 0.7], fb: [0, 0.85], stereo: [0, 1], glide: [0, 0.5] },
-  x: { morph: [0, 1], sub: [0, 1], fmr: [0.5, 8], fmi: [0, 3], wt: [0, 1], vowel: [0, 4], lfo: [0.05, 8], env: [0, 1], fsus: [0, 1], slope: [12, 24], grain: [0, 1], gspread: [0, 1], pdecay: [0.2, 8], bright: [0, 1] },
+  x: { morph: [0, 1], sub: [0, 1], fmr: [0.5, 8], fmi: [0, 3], wt: [0, 1], vowel: [0, 4], lfo: [0.05, 8], env: [0, 1], fsus: [0, 1], slope: [12, 24], grain: [0, 1], gspread: [0, 1], pdecay: [0.2, 8], bright: [0, 1], penv: [0, 24] },
 };
 const LOG_KEYS = new Set(['A', 'D', 'R', 'lfo', 'pdecay', 'fmr']);
 
 const BASE = {
   m: { comb: .3, harm: .8, filter: .6, drive: .15, space: .4, motion: .3 },
   a: { A: .005, D: .5, S: .6, R: .6, res: .2, detune: .3, vol: .7, delay: .2, fb: .35, stereo: .6, glide: 0 },
-  x: { morph: .5, sub: .2, fmr: 2, fmi: .6, wt: .3, vowel: 0, lfo: 1, env: .4, fsus: .3, slope: 12, grain: .2, gspread: .3, pdecay: 2, bright: .6 },
+  x: { morph: .5, sub: .2, fmr: 2, fmi: .6, wt: .3, vowel: 0, lfo: 1, env: .4, fsus: .3, slope: 12, grain: .2, gspread: .3, pdecay: 2, bright: .6, penv: 0 },
 };
 function P(name, mode, eng, osc, m, a = {}, x = {}) {
   const [comb, harm, filter, drive, space, motion] = m;
@@ -50,6 +50,33 @@ export const FACTORY = [
   P('SERAPH', 'ASCENSION', 'ROTARY', 'wt', [.1, .9, .7, .05, .9, .5], { A: .8, D: 2, S: .9, R: 3, stereo: 1 }, { morph: .9, vowel: 3, wt: .7, lfo: .2 }),
   P('VICTORY PAD', 'ASCENSION', 'V8', 'square', [.2, .85, .6, .15, .85, .45], { A: .5, D: 1.5, S: .9, R: 2.5, detune: .5 }, { morph: .85, vowel: 2, sub: .25 }),
   P('TRANSCEND', 'ASCENSION', 'ELECTRIC', 'fm', [.12, .9, .7, .05, .95, .5], { A: 1, D: 2, S: .9, R: 4, stereo: 1 }, { morph: .9, fmr: 2, fmi: .5, vowel: 4, lfo: .15 }),
+];
+
+/* Sound packs. `oct` moves the keyboard to the register the sound is meant for. */
+const PK = (pack, oct, p) => Object.assign(p, { pack, oct });
+const MONO = { detune: 0, delay: 0, stereo: 0 };
+export const PACKS = [
+  // BASS & 808
+  PK('BASS', -2, P('808 LONG', 'INDUSTRIAL', 'ELECTRIC', 'fm', [0, 1, .5, .3, 0, 0], { ...MONO, A: .002, D: 3.2, S: 0, R: .5, res: .05, vol: .85 }, { morph: .5, fmi: 0, sub: 0, env: .15, fsus: .2, penv: 12 })),
+  PK('BASS', -2, P('808 PUNCH', 'INDUSTRIAL', 'ELECTRIC', 'fm', [0, 1, .55, .6, 0, 0], { ...MONO, A: .001, D: 1.4, S: 0, R: .3, res: .05, vol: .8 }, { morph: .5, fmi: .15, fmr: 1, sub: 0, env: .3, fsus: .1, penv: 16 })),
+  PK('BASS', -2, P('808 DIST', 'INDUSTRIAL', 'ELECTRIC', 'fm', [0, 1, .64, .88, 0, 0], { ...MONO, A: .001, D: 2.4, S: 0, R: .4, res: .1, vol: .7 }, { morph: .5, fmi: .3, fmr: 1, sub: 0, env: .25, fsus: .2, penv: 14 })),
+  PK('BASS', -2, P('808 GLIDE', 'INDUSTRIAL', 'ELECTRIC', 'fm', [0, 1, .5, .4, 0, 0], { ...MONO, A: .002, D: 3.6, S: .1, R: .5, res: .05, glide: .14, vol: .85 }, { morph: .5, fmi: 0, sub: 0, env: .15, fsus: .2, penv: 6 })),
+  PK('BASS', -2, P('SUB CLEAN', 'INDUSTRIAL', 'ELECTRIC', 'fm', [0, 1, .45, 0, 0, 0], { ...MONO, A: .004, D: 1.5, S: .85, R: .25, res: 0, vol: .85 }, { morph: .5, fmi: 0, sub: 0, env: .05 })),
+  PK('BASS', -2, P('BOOM BAP SUB', 'INDUSTRIAL', 'ELECTRIC', 'fm', [0, 1, .5, .2, 0, 0], { ...MONO, A: .002, D: .5, S: .3, R: .2, res: .05, vol: .85 }, { morph: .5, fmi: .25, fmr: 1, sub: 0, env: .3, penv: 5 })),
+  PK('BASS', -1, P('REESE RAP', 'INDUSTRIAL', 'V8', 'saw', [.15, .9, .32, .35, .05, .25], { A: .004, D: .6, S: .85, R: .2, res: .25, detune: .6, delay: 0, stereo: .3 }, { morph: .45, sub: .5, slope: 24, env: .2, fsus: .4, lfo: .4 })),
+  PK('BASS', -2, P('ROCK PICK BASS', 'INDUSTRIAL', 'V8', 'pluck', [.1, 1, .55, .3, .05, 0], { ...MONO, A: .002, D: 1.2, S: .2, R: .3, res: .1 }, { morph: .5, bright: .5, pdecay: 3, sub: .1, env: .4 })),
+  PK('BASS', -2, P('FUZZ BASS', 'INDUSTRIAL', 'V8', 'square', [.3, .9, .5, .9, .05, .1], { ...MONO, A: .003, D: .4, S: .8, R: .15, res: .2, vol: .65 }, { morph: .4, sub: .3, env: .35, fsus: .4 })),
+  // TRAP KEYS: bright romplers-style bells, plucks, leads and pads
+  PK('KEYS', 0, P('DARK BELL', 'GLO', 'V12', 'fm', [.05, .95, .7, .05, .65, .2], { A: .002, D: 1.8, S: 0, R: 2, res: .1, detune: .2, delay: .3, fb: .45, stereo: .7 }, { morph: .52, fmr: 3.5, fmi: 1.6, env: .35, sub: .1 })),
+  PK('KEYS', 0, P('ICE PLUCK', 'GLO', 'V12', 'pluck', [.05, .95, .8, .05, .5, .2], { A: .002, D: .5, S: 0, R: .8, delay: .4, fb: .5, stereo: .8 }, { morph: .55, bright: .85, pdecay: 1.6, sub: 0 })),
+  PK('KEYS', 0, P('TRAP PIANO', 'GLO', 'V12', 'fm', [.05, .95, .62, .08, .35, .1], { A: .002, D: 1.4, S: .15, R: .6, res: .1, detune: .15, delay: .15, stereo: .5 }, { morph: .5, fmr: 1, fmi: .9, env: .5, fsus: .2, sub: .1 })),
+  PK('KEYS', 0, P('GLASS KEYS', 'GLO', 'ROTARY', 'add', [.05, .95, .78, .03, .55, .3], { A: .002, D: 1.2, S: .1, R: 1.4, delay: .3, fb: .45, stereo: .8 }, { morph: .5, env: .3, sub: 0 })),
+  PK('KEYS', 0, P('SIREN LEAD', 'GLO', 'V10', 'saw', [.08, .9, .66, .15, .4, .3], { A: .005, D: .4, S: .8, R: .25, res: .3, detune: .35, glide: .09, delay: .3, fb: .4 }, { morph: .5, env: .4, sub: .15, lfo: 2 })),
+  PK('KEYS', 0, P('WHISTLE', 'GLO', 'ELECTRIC', 'fm', [0, .95, .8, 0, .45, .45], { A: .03, D: .5, S: .9, R: .2, res: .05, detune: 0, glide: .05, delay: .25, stereo: .4 }, { morph: .5, fmr: 2, fmi: .08, lfo: 5, env: .1, sub: 0 })),
+  PK('KEYS', 0, P('CHOIR STAB', 'ASCENSION', 'V12', 'saw', [.05, .95, .7, .05, .6, .2], { A: .01, D: .5, S: .3, R: .5, detune: .4, stereo: .9 }, { morph: .9, vowel: 0, env: .3, sub: .1 })),
+  PK('KEYS', 0, P('DARK STRINGS', 'ASCENSION', 'V12', 'saw', [.08, .95, .52, .05, .6, .3], { A: .25, D: 1, S: .85, R: .9, detune: .7, stereo: 1 }, { morph: .55, env: .2, sub: .2, lfo: .5 })),
+  PK('KEYS', 0, P('BRASS STAB', 'ASCENSION', 'V10', 'saw', [.12, .95, .42, .2, .35, .1], { A: .02, D: .35, S: .55, R: .25, res: .15, detune: .3 }, { morph: .5, env: .7, fsus: .3, sub: .15 })),
+  PK('KEYS', 0, P('GOTHIC ORGAN', 'ASCENSION', 'V12', 'add', [.1, .95, .7, .08, .55, .15], { A: .005, D: .5, S: 1, R: .15, stereo: .7 }, { morph: .55, sub: .4, env: .1 })),
 ];
 
 export const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -107,6 +134,7 @@ export function variation(p, amt = .25) {
     const [lo, hi] = RANGES[g][k];
     if (k === 'slope') continue;
     if (k === 'vol') continue;
+    if (k === 'penv' && q.x.penv < .5) continue;
     if (LOG_KEYS.has(k)) q[g][k] = q[g][k] * Math.exp(gauss() * amt * 1.2);
     else q[g][k] = q[g][k] + gauss() * amt * (hi - lo) * .5;
   }

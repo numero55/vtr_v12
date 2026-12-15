@@ -94,7 +94,7 @@ class Voice {
 }
 
 class DrumHit { constructor() { this.on = false; this.k = 0; this.t = 0; this.v = 1; this.p = 1; this.ph = 0; this.ph2 = 0; this.f = new SVF(); this.f2 = new SVF(); this.ph3 = 0; this.ph4 = 0; } }
-const DK = { kick: 0, snare: 1, hat: 2, ohat: 3, clap: 4, impact: 5, metal: 6, click: 7, timp: 8, sub: 9, crash: 10 };
+const DK = { kick: 0, snare: 1, hat: 2, ohat: 3, clap: 4, impact: 5, metal: 6, click: 7, timp: 8, sub: 9, crash: 10, k808: 11, rkick: 12, rsnare: 13, tom: 14, rim: 15, ride: 16 };
 
 class V12Engine extends AudioWorkletProcessor {
   constructor() {
@@ -108,7 +108,7 @@ class V12Engine extends AudioWorkletProcessor {
       fmr: 2, fmi: .5, wt: .3, grain: .1, gspread: .2, pdecay: 2, bright: .6, stereo: .5, vol: .7,
       rpm: 900, thr: 0, boost: 0, nitro: 0, traction: 1, gear: 1, keyLock: 1, dmode: 0, drift: 0,
       engLvl: 0, engOn: 0, engReal: 1, engCut: 0, droneNote: 45, droneMusic: 0,
-      cutOff: 0, driveAdd: 0, pitchOff: 0, drumLvl: .7, srcRoot: 110, maxV: 12, lim: 0, limRate: 13,
+      cutOff: 0, driveAdd: 0, pitchOff: 0, drumLvl: .7, srcRoot: 110, maxV: 12, lim: 0, limRate: 13, penv: 0,
     };
     this.S = { cut: .6, drive: .2, comb: .4, harm: .8, morph: .5, rpm: 900, thr: 0, boost: 0, nitro: 0, engLvl: 0, vol: .7, choir: 0, motion: .2, cutOff: 0 };
     this.lfoPh = 0; this.lfo = 0; this.shV = 0; this.driftV = 0; this.driftT = 0; this.bend = 0;
@@ -199,7 +199,7 @@ class V12Engine extends AudioWorkletProcessor {
     }
     const f = 440 * Math.pow(2, (n - 69) / 12);
     const wasActive = v.active;
-    v.note = n; v.ft = f; v.vel = vel; v.gate = true; v.st = 1; v.fst = 1; v.age = 0;
+    v.note = n; v.ft = f; v.vel = vel; v.gate = true; v.st = 1; v.fst = 1; v.age = 0; v.pe = 1;
     const P = this.P;
     if (!wasActive || P.glide < 0.005) {
       // pick glide source: last played voice for mono-like portamento feel
@@ -230,6 +230,10 @@ class V12Engine extends AudioWorkletProcessor {
     if (k === DK.clap) { d.f.set(1500, 1.5); }
     if (k === DK.impact || k === DK.crash) { d.f.set(9000, .7); }
     if (k === DK.metal) { d.f.set(2800 * pitch, 6); }
+    if (k === DK.rkick) { d.f.set(2600, 1.2); }
+    if (k === DK.rsnare) { d.f.set(2300, .8); d.f2.set(5200, .7); }
+    if (k === DK.tom) { d.f.set(900 * pitch, 1); }
+    if (k === DK.ride) { d.f.set(6500, .8); }
   }
 
   /* --- drone: the car itself --- */
@@ -339,6 +343,30 @@ class V12Engine extends AudioWorkletProcessor {
           const f0 = 310 * d.p; d.ph += f0 / SR; d.ph2 += f0 * 1.47 / SR; d.ph3 += f0 * 2.09 / SR; d.ph4 += f0 * 2.83 / SR;
           d.f.tick(nz());
           s = (sinp(d.ph) + sinp(d.ph2) * .8 + sinp(d.ph3) * .6 + sinp(d.ph4) * .5) * Math.exp(-t / .35) * .2 + d.f.nbp() * Math.exp(-t / .04) * .9; done = t > 2; break;
+        }
+        case DK.k808: { // long tuned 808 kick
+          const f = 45 * d.p + 110 * Math.exp(-t / .03); d.ph += f / SR;
+          s = Math.tanh(sinp(d.ph) * 2.4) * Math.exp(-t / 1.1) * .85 + nz() * Math.exp(-t / .0015) * .2; done = t > 4; break;
+        }
+        case DK.rkick: { // acoustic-style kick: body + beater
+          const f = 58 + 95 * Math.exp(-t / .018); d.ph += f / SR; d.f.tick(nz());
+          s = sinp(d.ph) * Math.exp(-t / .17) * 1.0 + d.f.nbp() * Math.exp(-t / .007) * .7; done = t > .8; break;
+        }
+        case DK.rsnare: { // snare with shell tone and wires
+          d.ph += 196 * d.p / SR; d.ph2 += 331 * d.p / SR; d.f.tick(nz()); d.f2.tick(nz());
+          s = (sinp(d.ph) + sinp(d.ph2) * .6) * Math.exp(-t / .07) * .5 + (d.f.nbp() * .8 + d.f2.nbp() * .6) * Math.exp(-t / .2) * .9 + nz() * Math.exp(-t / .004) * .4; done = t > 1; break;
+        }
+        case DK.tom: {
+          const f = 105 * d.p * (1 + .45 * Math.exp(-t / .05)); d.ph += f / SR; d.f.tick(nz());
+          s = sinp(d.ph) * Math.exp(-t / .32) * .9 + d.f.nbp() * Math.exp(-t / .02) * .4; done = t > 1.4; break;
+        }
+        case DK.rim: {
+          d.ph += 1720 / SR; d.ph2 += 430 / SR;
+          s = (sinp(d.ph) * .6 + (sinp(d.ph2) > 0 ? .35 : -.35)) * Math.exp(-t / .018) + nz() * Math.exp(-t / .003) * .3; done = t > .15; break;
+        }
+        case DK.ride: {
+          d.ph += 3180 / SR; d.ph2 += 4710 / SR; d.ph3 += 6240 / SR; d.ph4 += 8930 / SR; d.f.tick(nz());
+          s = (sinp(d.ph) + sinp(d.ph2) * .8 + sinp(d.ph3) * .7 + sinp(d.ph4) * .5) * Math.exp(-t / .6) * .07 + (nz() - d.f.lp) * Math.exp(-t / .25) * .12 + nz() * Math.exp(-t / .002) * .15; done = t > 2.5; break;
         }
         case DK.click: { d.ph += (d.p > 1.2 ? 1800 : 1200) / SR; s = sinp(d.ph) * Math.exp(-t / .012) * .4; done = t > .1; break; }
         case DK.timp: {
@@ -525,7 +553,8 @@ class V12Engine extends AudioWorkletProcessor {
       v.f += (v.ft - v.f) * c.glideK;
       v.jitT -= n; if (v.jitT <= 0) { v.jitT = SR * (.04 + rnd() * .12); v.jit = nz() * c.instab * .35; }
       const vib = c.lfo * this.S.motion * 0.12 + (c.wA > .3 ? Math.sin(v.age / SR * TAU * 5.3 + v.i) * .08 * c.wA : 0);
-      const semis = this.bend + v.jit + vib + P.pitchOff + c.nitro * 0.12;
+      v.pe = (v.pe || 0) * Math.exp(-n / (SR * .028)); // fast pitch drop at note start
+      const semis = this.bend + v.jit + vib + P.pitchOff + c.nitro * 0.12 + P.penv * v.pe;
       const f = v.f * Math.pow(2, semis / 12);
       const dt = Math.min(0.45, f / SR);
 

@@ -42,7 +42,7 @@ input,select,textarea{font:16px var(--f-dig);color:var(--ink);background:#0b0e10
 .brand small{position:absolute;left:8px;bottom:-9px;font:700 8px var(--f-lbl);letter-spacing:.42em;color:var(--dim)}
 .lcd{display:flex;align-items:center;gap:6px;height:40px;padding:0 8px}
 .lcd .lbl{writing-mode:vertical-rl;transform:rotate(180deg);font-size:8px}
-.lcd.preset{width:250px}
+.lcd.preset{width:215px}
 .pbody{flex:1;display:flex;flex-direction:column;align-items:center;overflow:hidden}
 .pbody .lbl{writing-mode:initial;transform:none;font-size:8px}
 #pName{font:700 15px var(--f-disp);color:var(--acc);text-shadow:0 0 10px var(--acc);white-space:nowrap}
@@ -189,6 +189,10 @@ input,select,textarea{font:16px var(--f-dig);color:var(--ink);background:#0b0e10
 .ulist span{flex:1;font:13px var(--f-dig)}
 input[type=range]{accent-color:var(--acc);height:28px;padding:0;background:none;border:0}
 
+.pads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.pad{height:64px;border-radius:10px;background:linear-gradient(#2d3338,#101316);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 3px 0 #000;font:700 12px var(--f-lbl);letter-spacing:.06em;color:#dfe6ea}
+.pad.hit{background:var(--acc);color:#000;box-shadow:0 0 16px var(--acc)}
+
 /* ---------- STATES ---------- */
 #stage.off #cockpit>*:not(#actions),#stage.off #deck,#stage.off #perf{filter:brightness(.42) saturate(.4)}
 #stage.off #actions>*:not(.start){filter:brightness(.45) saturate(.5)}
@@ -206,7 +210,7 @@ input[type=range]{accent-color:var(--acc);height:28px;padding:0;background:none;
 .phone .brand{position:absolute;left:0;top:2px;min-width:0;padding:0}
 .phone .brand .b1{font-size:16px}.phone .brand .b2{font-size:18px}.phone .brand small,.phone #warn,.phone #fsBtn{display:none}
 .phone #nav{position:absolute;right:0;top:0;gap:3px}
-.phone #nav button{min-width:44px;height:30px}
+.phone #nav button{min-width:38px;height:30px;padding:0 4px;font-size:10px;letter-spacing:.04em}
 .phone .lcd.preset{position:absolute;left:0;right:0;top:36px;width:auto;height:38px}
 .phone .lcd .lbl{display:none}
 .phone #lcdBpm{position:absolute;left:0;top:78px;height:34px}
@@ -214,43 +218,44 @@ input[type=range]{accent-color:var(--acc);height:28px;padding:0;background:none;
 .phone .mini{min-width:32px;height:28px}
 .phone #cockpit,.phone #leftcol,.phone #rightcol,.phone #actions,.phone .pair{display:contents}
 .phone .gaugebox,.phone .scopebox,.phone .carbox{display:none}
-.phone #throttle{position:absolute;left:6px;top:124px;width:74px;height:208px;padding:0}
+.phone #throttle{position:absolute;left:6px;top:124px;width:74px;height:188px;padding:0}
 .phone .lever .vlabel{left:-3px;top:30px;font-size:9px}
 .phone .lever .track{width:42px;margin-left:16px}
 .phone .lever .handle{left:-9px;width:60px}
 .phone .lever #thrLock{margin-left:16px;min-width:46px}
 .phone #center{position:absolute;left:112px;top:122px;width:206px}
 .phone #leds{gap:4px;height:12px;margin-top:0}.phone #leds i{width:15px;height:8px}
-.phone .tachwrap{width:196px;height:196px;margin-top:2px}
+.phone .tachwrap{width:176px;height:176px;margin-top:2px}
 .phone #tachMsg{font-size:8px}
-.phone .shifter{position:absolute;left:330px;top:124px;width:94px;height:208px;flex-direction:column;padding:5px;gap:5px;box-sizing:border-box}
+.phone .shifter{position:absolute;left:330px;top:124px;width:94px;height:188px;flex-direction:column;padding:5px;gap:5px;box-sizing:border-box}
 .phone .gate{display:flex;flex-direction:column;gap:3px;align-self:stretch}
-.phone .shiftbtn{height:52px}
-.phone #gearBig{font-size:44px}
-.phone #keyLockBtn{width:100%;height:28px}
-.phone .start{position:absolute;left:8px;top:338px;width:58px;height:58px}
+.phone .gate .lbl{display:none}
+.phone .shiftbtn{height:48px}
+.phone #gearBig{font-size:40px}
+.phone #keyLockBtn{width:100%;height:26px}
+.phone .start{position:absolute;left:8px;top:318px;width:54px;height:54px}
 .phone .start span{display:none}.phone .start b{font-size:10px;margin:0}
-.phone .drop{position:absolute;left:74px;top:338px;width:176px;height:58px;gap:1px}
+.phone .drop{position:absolute;left:72px;top:318px;width:178px;height:54px;gap:0}
 .phone .drop b{font-size:26px}.phone .drop span{font-size:9px}
-.phone .nitro-btn{position:absolute;left:260px;top:338px;width:58px;height:58px;font-size:10px}
-.phone .kill{position:absolute;left:328px;top:338px;width:94px;height:58px;padding:5px;box-sizing:border-box}
-.phone .kill b{padding:7px 0 0;font-size:12px}.phone .kill span{padding-bottom:4px}
+.phone .nitro-btn{position:absolute;left:262px;top:318px;width:54px;height:54px;font-size:10px}
+.phone .kill{position:absolute;left:328px;top:318px;width:94px;height:54px;padding:5px;box-sizing:border-box}
+.phone .kill b{padding:5px 0 0;font-size:12px}.phone .kill span{padding-bottom:4px}
 .phone .sel{position:absolute;left:8px;right:8px;padding:0;background:none;box-shadow:none}
 .phone .sel .lbl{display:none}
-.phone #selMode{top:402px}.phone #selEng{top:434px}.phone #selDrive{top:466px}
+.phone #selMode{top:378px}.phone #selEng{top:408px}.phone #selDrive{top:438px}
 .phone .selbtn{height:28px}
-.phone #deck{left:6px;right:6px;top:500px;height:146px;display:block;padding:0}
+.phone #deck{left:6px;right:6px;top:472px;height:142px;display:block;padding:0}
 .phone #macros{position:absolute;left:5px;top:6px;gap:0}
 .phone .knob{width:68px}.phone .knob .ring{width:50px;height:50px}.phone .knob .val{top:17px}
 .phone .knob .name{font-size:9px;letter-spacing:.06em}
-.phone .morph{position:absolute;left:8px;top:84px;width:156px;min-width:0}
+.phone .morph{position:absolute;left:8px;top:80px;width:156px;min-width:0}
 .phone .morph>.lbl{display:none}
 .phone #morphTrack{height:54px}
 .phone .stops{inset:auto 6px 4px;font-size:7px;letter-spacing:.04em}
-.phone #cruiseBtn{position:absolute;left:170px;top:84px;width:52px;height:54px;font-size:10px}
-.phone #carKnobs{position:absolute;left:228px;top:80px;gap:0}
+.phone #cruiseBtn{position:absolute;left:170px;top:80px;width:52px;height:54px;font-size:10px}
+.phone #carKnobs{position:absolute;left:228px;top:76px;gap:0}
 .phone #carKnobs .knob{width:63px}.phone #carKnobs .knob .ring{width:44px;height:44px}.phone #carKnobs .knob .val{top:14px}
-.phone #perf{left:6px;right:6px;top:652px;bottom:6px;gap:4px}
+.phone #perf{left:6px;right:6px;top:620px;bottom:6px;gap:4px}
 .phone #transport{flex-wrap:wrap;height:auto;gap:4px}
 .phone .tbtn{height:28px;padding:0 7px;font-size:11px;letter-spacing:.06em}
 .phone .spacer{display:none}
