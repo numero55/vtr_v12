@@ -1,0 +1,19 @@
+VITTORIA V12 - versione installabile (app web)
+
+COSA C'E' QUI
+Tutta l'app, pronta da caricare cosi' com'e' su un sito. Non serve compilare nulla.
+
+COME DIVENTA UN'APP SUL TELEFONO
+1. Carica l'intera cartella su un hosting statico con indirizzo https
+   (un tuo sito, oppure un servizio gratuito di hosting per siti statici).
+2. Apri l'indirizzo dal telefono.
+3. Aggiungila alla schermata Home dal menu del browser
+   (su iPhone da Safari, su Android da Chrome).
+Da quel momento si apre a schermo intero con la sua icona e funziona anche senza rete.
+
+NOTE
+- Deve essere servita in https: aprendo index.html dal disco non funziona.
+- Quando aggiorni i file, cambia la riga VERSION in sw.js, altrimenti i telefoni
+  continuano a usare la copia vecchia salvata offline.
+- Su iPhone il tasto silenzioso blocca l'audio delle app web.
+- Il MIDI funziona su Chrome/Edge (non su Safari).

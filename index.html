@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>VITTORIA V12 — Racing Synthesizer</title>
+<meta name="claude:search" content="VITTORIA V12 is a playable browser synthesizer styled as the dashboard of a futuristic supercar, with a live tachometer, throttle lever, sequential gearbox, NITRO and an engine start button. You play it with an on-screen or computer keyboard or MIDI, morph mechanical combustion sounds into basses, pads and synthetic choirs, and fire an automatic DROP build-up. Carbon fibre, chrome and neon green, violet and red lighting, like a racing game cockpit.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="V12">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/v12.css">
+</head>
+<body>
+<div id="viewport">
+<div id="stage" class="off mode-GLO">
+  <header id="top">
+    <div class="brand"><span class="b1">VITTORIA</span><span class="b2">V12</span><small>RACING SYNTHESIZER</small></div>
+    <div class="lcd preset">
+      <button id="prevP" class="mini" aria-label="Preset precedente">◀</button>
+      <div class="pbody"><span class="lbl">PRESET</span><span id="pName">—</span><span id="pInfo">—</span></div>
+      <button id="nextP" class="mini" aria-label="Preset successivo">▶</button>
+    </div>
+    <div class="lcd sm" id="lcdBpm"><span class="lbl">BPM</span><button id="bpmDn" class="mini">−</button><span id="bpmVal" class="dig">140</span><button id="bpmUp" class="mini">+</button><button id="tapBtn" class="mini wide">TAP</button></div>
+    <div class="lcd sm" id="lcdKey"><span class="lbl">KEY</span><button id="keyBtn" class="mini wide dig">A</button><button id="scaleBtn" class="mini wider">MINOR</button></div>
+    <div id="warn">
+      <i data-w="eng">ENG</i><i data-w="turbo">TURBO</i><i data-w="nos">NOS</i><i data-w="lim" class="red">LIM</i><i data-w="sync">SYNC</i><i data-w="rec" class="red">REC</i><i data-w="midi">MIDI</i><i data-w="clip" class="red">PEAK</i>
+    </div>
+    <nav id="nav">
+      <button data-panel="adv">ADV</button><button data-panel="seq">SEQ</button><button data-panel="drop">DROP</button><button data-panel="dna">DNA</button><button data-panel="setup">SETUP</button><button id="fsBtn" aria-label="Schermo intero">⛶</button>
+    </nav>
+  </header>
+
+  <section id="cockpit">
+    <div id="throttle" class="lever">
+      <span class="vlabel">THROTTLE</span>
+      <div class="track"><div class="fill"></div><div class="handle"><span></span></div></div>
+      <button id="thrLock" class="mini" title="Hand throttle (blocca la leva)">LOCK</button>
+    </div>
+
+    <div id="leftcol">
+      <div class="gaugebox"><canvas id="boostC" width="240" height="150"></canvas>
+        <div class="nitro"><span class="lbl">NOS</span><div class="tank"><div id="nosFill"></div></div></div>
+      </div>
+      <div class="shifter">
+        <div class="gate"><span class="lbl">SEQ SHIFT</span>
+          <button id="gUp" class="shiftbtn">▲ +</button>
+          <div id="gearBig" class="dig">1</div>
+          <button id="gDn" class="shiftbtn">▼ −</button>
+        </div>
+        <button id="keyLockBtn" class="toggle on" title="Mantiene la tonalità durante la cambiata">KEY LOCK</button>
+      </div>
+      <div class="scopebox"><span class="lbl">OSCILLOSCOPE</span><canvas id="scopeC" width="480" height="180"></canvas></div>
+    </div>
+
+    <div id="center">
+      <div id="leds"></div>
+      <div class="tachwrap"><canvas id="tachC" width="760" height="760"></canvas>
+        <div id="tachMsg">PRESS ENGINE START</div>
+      </div>
+    </div>
+
+    <div id="rightcol">
+      <div class="carbox"><canvas id="carC" width="600" height="300"></canvas><span class="lbl tl">CHASSIS · LIVE</span><span id="cylLbl" class="lbl tr">12 CYL</span></div>
+      <div class="sel" id="selEng"><span class="lbl">ENGINE CONFIG</span><div id="engSel" class="grid3"></div></div>
+      <div class="sel" id="selMode"><span class="lbl">SOUND MODE</span><div id="modeSel" class="grid4"></div></div>
+      <div class="sel" id="selDrive"><span class="lbl">DRIVE MODE</span><div id="driveSel" class="grid4"></div></div>
+    </div>
+
+    <div id="actions">
+      <button id="startBtn" class="start"><span>ENGINE</span><b>START</b><span>STOP</span></button>
+      <button id="dropBtn" class="drop"><b>DROP</b><span id="dropPhase">READY</span></button>
+      <div class="pair">
+        <button id="nitroBtn" class="nitro-btn"><b>NITRO</b></button>
+        <button id="killBtn" class="kill"><b>KILL</b><span>SWITCH</span></button>
+      </div>
+    </div>
+  </section>
+
+  <section id="deck">
+    <div id="macros"></div>
+    <div class="morph">
+      <span class="lbl">ENGINE MORPH</span>
+      <div id="morphTrack"><div class="stops"><span>COMBUSTION</span><span>HARMONIC</span><span>ASCENSION</span></div><div id="morphKnob"></div></div>
+    </div>
+    <div id="carKnobs"></div>
+    <button id="cruiseBtn" class="toggle tall">CRUISE<small>HOLD</small></button>
+  </section>
+
+  <section id="perf">
+    <div id="transport">
+      <button id="recBtn" class="tbtn rec">● REC <span id="recTime">0:00</span></button>
+      <button id="metroBtn" class="tbtn">METRO</button>
+      <button id="arpBtn" class="tbtn">ARP</button>
+      <button id="seqBtn" class="tbtn">SEQ</button>
+      <button id="loopBtn" class="tbtn">LOOP <span id="loopSt">OFF</span></button>
+      <button id="hotBtn" class="tbtn hot">HOT LAP <span id="lapInfo"></span></button>
+      <button id="chordBtn" class="tbtn">CHORD</button>
+      <span class="spacer"></span>
+      <span id="msg" class="msg"></span>
+      <button id="octDn" class="tbtn sm">OCT −</button><span id="octVal" class="dig oct">0</span><button id="octUp" class="tbtn sm">OCT +</button>
+    </div>
+    <div id="keys"></div>
+  </section>
+
+  <div id="panel" hidden><div class="phead"><span id="ptitle"></span><button id="pclose" class="mini">✕</button></div><div id="pbody"></div></div>
+  <div id="rotate">Ruota il telefono in orizzontale per guidare.</div>
+</div>
+</div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
