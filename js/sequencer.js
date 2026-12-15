@@ -10,7 +10,7 @@ export class Transport {
     this.bpm = 140; this.running = false; this.step = 0; this.nextTime = 0; this.timer = null;
     this.metro = false;
     this.arp = { on: false, mode: 'up', rate: 4, oct: 1, i: 0, dir: 1 };
-    this.seq = { on: false, steps: Array.from({ length: 16 }, (_, i) => ({ on: [0, 3, 6, 8, 10, 12, 14].includes(i), deg: [0, 0, 0, 2, 0, 4, 0, 0, 7, 0, 4, 0, 6, 0, 4, 0][i], acc: i % 4 === 0 })), tr: 0, gate: .5 };
+    this.seq = { on: false, steps: Array.from({ length: 16 }, (_, i) => ({ on: [0, 3, 6, 8, 10, 12, 14].includes(i), deg: [0, 0, 0, 2, 0, 4, 0, 0, 7, 0, 4, 0, 6, 0, 4, 0][i], acc: i % 4 === 0 })), tr: 0, gate: .5, bars: 1 };
     this.loop = { state: 'off', bars: 2, ev: [], start: 0, len: 32 };
     this.hot = { on: false, bar: 0, lap: 1 };
     this.drop = null; this.dropCfg = { bars: 4, rel: 2, intensity: .8, release: 'AUTO', explicit: true, auto: false, rec: false, quant: true };
@@ -18,6 +18,10 @@ export class Transport {
     this.beatCb = null;
   }
   spb() { return 60 / this.bpm / 4; }
+  setSeqBars(n) { // 1, 2, 4 or 8 bars: new bars start as copies of the existing pattern
+    const S = this.seq, len = 16 * n, old = S.steps;
+    S.steps = Array.from({ length: len }, (_, i) => ({ ...old[i % old.length] })); S.bars = n;
+  }
   start() {
     if (this.running) return;
     this.running = true; this.step = 0; this.nextTime = this.a.now() + .08;
@@ -71,7 +75,7 @@ export class Transport {
     }
     // STEP SEQ
     if (this.seq.on && !this.hot.on) {
-      const st = this.seq.steps[s16];
+      const st = this.seq.steps[step % this.seq.steps.length];
       if (st.on) this.play(degToNote(app.root, app.scale, st.deg + this.seq.tr, 3 + app.oct), st.acc ? 1 : .72, t, spb * (st.acc ? .9 : this.seq.gate * 1.6));
     }
     // LOOP

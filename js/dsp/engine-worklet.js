@@ -310,7 +310,7 @@ class V12Engine extends AudioWorkletProcessor {
   }
 
   drumSample() {
-    let L = 0, R = 0;
+    let L = 0, R = 0; this.clickS = 0;
     for (const d of this.dr) {
       if (!d.on) continue;
       const t = d.t; d.t += 1 / SR; let s = 0, done = false;
@@ -349,6 +349,7 @@ class V12Engine extends AudioWorkletProcessor {
       }
       if (done) { d.on = false; continue; }
       s *= d.v;
+      if (d.k === DK.click) { this.clickS += s; continue; } // metronome: monitor only, never recorded
       L += s; R += s;
     }
     return L;
@@ -358,6 +359,7 @@ class V12Engine extends AudioWorkletProcessor {
     const o0 = outputs[0], o1 = outputs[1];
     const L = o0[0], R = o0[1] || o0[0];
     const DL = o1 ? o1[0] : null, DR = o1 ? (o1[1] || o1[0]) : null;
+    const o2 = outputs[2], CL = o2 ? o2[0] : null, CR = o2 ? (o2[1] || o2[0]) : null;
     const N = L.length;
     const P = this.P, S = this.S;
     const e = ENGINES[P.eng] || ENGINES[3];
@@ -485,6 +487,7 @@ class V12Engine extends AudioWorkletProcessor {
         let x = s + dr;
         if (!(x === x) || Math.abs(x) > 1e6) { x = 0; for (const k of ['body', 'exh', 'pipe', 'intake', 'tick', 'hiss', 'bovF', 'popF', 'muF']) d[k].reset(); d.dcx = d.dcy = 0; for (const h of this.dr) h.on = false; }
         DL[i] = x; DR[i] = x;
+        if (CL) { CL[i] = this.clickS; CR[i] = this.clickS; }
         const a = Math.abs(x); if (a > pk) pk = a;
       }
     }

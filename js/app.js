@@ -84,7 +84,7 @@ function rebuildKeys() {
   const lo = 48 + 12 * app.oct, labels = {};
   if (view.phone) { // one octave, wide keys for fingers
     const c = lo + 12; labels[c] = noteName(c); labels[c + 12] = noteName(c + 12);
-    keyEls = buildKeys($('#keys'), c, c + 12, labels);
+    keyEls = buildKeys($('#keys'), c, c + 16, labels);
   } else {
     KB.forEach((k, i) => (labels[lo + 12 + i] = k.toUpperCase()));
     labels[lo] = noteName(lo);
@@ -513,29 +513,39 @@ function panelAdv() {
   choice('POLIFONIA', [6, 8, 12], ctl.maxV, (v) => { ctl.maxV = v; save(); });
   pbody.appendChild(el('p', 'note', 'IDLE (sul deck) regola il volume del motore al minimo. MUSICALE sostituisce il rumore del motore con un drone intonato nella tonalità che segue i giri.'));
 }
-function seqPlayhead() { const s = (transport.step - 1 + 16) % 16; for (const c of pbody.querySelectorAll('.seqgrid .c')) c.classList.toggle('play', +c.dataset.s === s && transport.running); }
+let seqPage = 0, seqFollow = false, seqDraw = null;
+function seqPlayhead() {
+  const len = transport.seq.steps.length, p = ((transport.step - 1) % len + len) % len, bar = Math.floor(p / 16);
+  if (seqFollow && transport.running && bar !== seqPage && seqDraw) { seqPage = bar; seqDraw(); }
+  for (const c of pbody.querySelectorAll('.seqgrid .c')) c.classList.toggle('play', +c.dataset.s === p && transport.running);
+}
 function panelSeq() {
   $('#ptitle').textContent = 'STEP SEQUENCER · ARP · LOOP';
-  const T = transport, grid = el('div', 'seqgrid'); pbody.appendChild(grid);
+  const T = transport, bar = el('div', 'prow'), grid = el('div', 'seqgrid'); pbody.appendChild(bar); pbody.appendChild(grid);
+  if (seqPage >= T.seq.bars) seqPage = 0;
   const draw = () => {
+    bar.innerHTML = ''; bar.appendChild(el('span', 'lbl', 'BATTUTA'));
+    for (let b = 0; b < T.seq.bars; b++) { const x = btn(String(b + 1), () => { seqPage = b; draw(); }); if (b === seqPage) x.classList.add('on'); bar.appendChild(x); }
+    const f = btn('SEGUI', () => { seqFollow = !seqFollow; draw(); }); if (seqFollow) f.classList.add('on'); bar.appendChild(f);
     grid.innerHTML = '';
     for (let deg = 11; deg >= -1; deg--) {
       grid.appendChild(el('span', 'rl', deg === -1 ? 'ACC' : noteName(degToNote(app.root, app.scale, deg, 3)).replace(/\d/, '')));
-      for (let s = 0; s < 16; s++) {
-        const st = T.seq.steps[s], c = el('button', 'c' + (s % 4 === 0 ? ' beat' : '')); c.dataset.s = s;
+      for (let k = 0; k < 16; k++) {
+        const s = seqPage * 16 + k, st = T.seq.steps[s], c = el('button', 'c' + (k % 4 === 0 ? ' beat' : '')); c.dataset.s = s;
         if (deg === -1) { if (st.acc) c.classList.add('acc'); c.onclick = () => { st.acc = !st.acc; draw(); }; }
         else { if (st.on && st.deg === deg) c.classList.add('on'); c.onclick = () => { if (st.on && st.deg === deg) st.on = false; else { st.on = true; st.deg = deg; } draw(); }; }
         grid.appendChild(c);
       }
     }
   };
-  draw();
+  draw(); seqDraw = draw;
+  choice('LUNGHEZZA (BATTUTE)', [1, 2, 4, 8], T.seq.bars, (v) => { T.setSeqBars(v); if (seqPage >= v) seqPage = 0; draw(); });
   row(null, btn('GENERA PATTERN', () => { T.seq.steps.forEach((st, i) => { st.on = i % 4 === 0 || Math.random() < .45; st.deg = [0, 0, 2, 4, 7, 4, 5, 9][Math.floor(Math.random() * 8)]; st.acc = i % 8 === 0; }); draw(); }), btn('PULISCI', () => { T.seq.steps.forEach(st => (st.on = false)); draw(); }), btn(T.seq.on ? 'SEQ ON' : 'SEQ OFF', () => $('#seqBtn').click()));
   choice('ARP MODO', ['up', 'down', 'updown', 'random'], T.arp.mode, (v) => (T.arp.mode = v));
   choice('ARP RATE', ['1/8', '1/16'], T.arp.rate === 2 ? '1/8' : '1/16', (_, i) => (T.arp.rate = i ? 4 : 2));
   choice('ARP OTTAVE', [1, 2, 3], T.arp.oct, (v) => (T.arp.oct = v));
-  choice('LOOP BATTUTE', [1, 2, 4], T.loop.bars, (v) => (T.loop.bars = v));
-  pbody.appendChild(el('p', 'note', 'Le righe sono i gradi della scala attuale. Con SEQ attivo, premere un tasto traspone il pattern. LOOP registra ciò che suoni (dalla battuta successiva) e lo ripete; premi di nuovo per chiudere, una terza volta per cancellare.'));
+  choice('LOOP BATTUTE', [1, 2, 4, 8], T.loop.bars, (v) => (T.loop.bars = v));
+  pbody.appendChild(el('p', 'note', 'Le righe sono i gradi della scala attuale. La sequenza può durare 1, 2, 4 o 8 battute: scegli la battuta da modificare, oppure attiva SEGUI per vedere quella che sta suonando. Con SEQ attivo, premere un tasto traspone il pattern. LOOP registra ciò che suoni (dalla battuta successiva) e lo ripete; premi di nuovo per chiudere, una terza volta per cancellare.'));
 }
 function panelDrop() {
   $('#ptitle').textContent = 'DROP ENGINEERING';

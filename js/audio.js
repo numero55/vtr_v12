@@ -22,7 +22,7 @@ export class AudioEngine {
     const ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
     this.ctx = ctx;
     await ctx.audioWorklet.addModule(new URL('./dsp/engine-worklet.js', import.meta.url));
-    const synth = new AudioWorkletNode(ctx, 'v12-engine', { numberOfInputs: 0, numberOfOutputs: 2, outputChannelCount: [2, 2] });
+    const synth = new AudioWorkletNode(ctx, 'v12-engine', { numberOfInputs: 0, numberOfOutputs: 3, outputChannelCount: [2, 2, 2] });
     this.synth = synth;
     synth.port.onmessage = (e) => { if (e.data.type === 'st') { this.status = e.data; this.onStatus && this.onStatus(e.data); } };
 
@@ -56,6 +56,8 @@ export class AudioEngine {
     Object.assign(this, { rSend, rA, rB, rAg, rBg, rOut, shimFb });
     // drums + car drone bus (output 1)
     const engBus = G(1); synth.connect(engBus, 1); engBus.connect(mix);
+    // metronome goes straight to the speakers, after the recorder tap
+    const clickBus = G(.8); synth.connect(clickBus, 2); clickBus.connect(ctx.destination); this.clickBus = clickBus;
     const engRev = G(.12); engBus.connect(engRev); engRev.connect(rA);
     this.engRev = engRev;
     // master
