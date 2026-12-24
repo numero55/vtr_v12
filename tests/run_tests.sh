@@ -10,6 +10,8 @@ fail=0; run() { echo "== $1"; shift; "$@" || fail=1; }
 run "the app: every page, sounds, AUTOPILOT" sh tests/run_host.sh tests/scripts/vittoria.txt
 cc -O1 $I -include math.h -o "$OUT/stress" tests/stress.c -lm
 run "every sound under stress" "$OUT/stress"
+cc -O1 $I -o "$OUT/chop_test" tests/chop_test.c -lm
+run "CHOP: every key, its chop, its speed, its end" "$OUT/chop_test"
 if [ -f build/vittoria.fwsc ]; then
     cc -O1 -w -o "$OUT/ota_test" tests/ota_test.c
     run "update entry" "$OUT/ota_test" build/vittoria.fwsc

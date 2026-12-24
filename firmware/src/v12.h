@@ -4,6 +4,7 @@
  * the ASCENSION formant choir, a 12 / 24 dB filter; then drive, chorus, ping-pong echo, hall.
  * Runs in the audio ISR. Audio 1.0 = 2^20 in the voices, 2^14 after the drive; pitches are MIDI notes in Q12. */
 #include "v12_tables.h"
+#include "chops.h"
 #define XV 6u
 #define ONE 1048576
 static volatile uint32_t x_thr, x_morph = 50, x_gear = 1, x_drv = 50;   /* 0..100: THROTTLE; MORPH, DRIVE: 50 = as the preset has it; gear 1..6 */
@@ -18,6 +19,7 @@ typedef struct {
     co_t cb, ce, cm, cf, cf2;
     struct { uint32_t on, pos, ph, len; } gr[4];
     int32_t gt, kslp, exc;
+    uint32_t c_pos, c_end, c_rate, c_n, c_len, c_stut, c_from; uint8_t c_rev;
     uint32_t ksw, ksn, ksf, ksfb;
     uint8_t on, gate, note, vel, st, fst, pi, quick;
 } xv_t;
@@ -32,6 +34,11 @@ static co_t x_cfo[3];                              /* the formants: one choir fo
 static svf_t x_fo[2][3];
 static int32_t x_dc[4];
 
+/* CHOP (oscillator 7): eight chops of a record on the keys. From F3 up: white keys the chops, then the same an octave
+ * up the keyboard pitched +5; black keys the chops backwards, the last three stuttering. x_cut: 0 a chop plays on, 100: 40 ms */
+static volatile uint32_t x_cut, x_pitch = 12;      /* x_pitch: 12 = as it is, 0..24 semitones */
+static volatile int32_t x_shift;                   /* the panel's octave, taken back out of the note */
+#define CHOP_ON() (V12_PATCH[x_p].osc == 7u)
 static inline int32_t mq30(int32_t a, int32_t b) { return (int32_t)(((int64_t)a * b) >> 30); }
 static inline int32_t nz15(void) { x_noise = x_noise * 1664525u + 1013904223u; return (int32_t)x_noise >> 16; }
 static inline int32_t sin15(uint32_t ph)           /* interpolated */
@@ -103,6 +110,29 @@ static void x_on(uint32_t note, uint32_t vel)
     v->note = (uint8_t)note; v->vel = (uint8_t)(vel > 113u ? 127u : vel + 14u);
     v->st = v->fst = 1; v->gate = v->on = 1; v->quick = 0; v->age = ++x_age; v->pe = 1 << 30;
     v->gt = 0; v->kslp = 0; v->ksn = 0;
+    if (CHOP_ON()) {
+        static const uint8_t WH[12] = {0, 8, 1, 9, 2, 10, 3, 4, 11, 5, 12, 6};    /* F F# G G# A A# B C C# D D# E: white 0..6, black 8..12 */
+        int32_t rel = (int32_t)note - 53 - x_shift, oc = 0, st;
+        uint32_t w, c, q = clk_ext_quarter ? clk_ext_quarter : 60u * FS / (clk_tempo ? clk_tempo : 120u);
+        while (rel < 0) rel += 24;
+        while (rel >= 27) rel -= 24;
+        while (rel >= 12) { rel -= 12; oc++; }
+        w = WH[rel];
+        st = (int32_t)p->fmr - 24 + (int32_t)x_pitch - 12 + x_shift;
+        v->c_rev = 0; v->c_stut = 0;
+        if (w < 8u) { c = w + 7u * (uint32_t)oc; if (c >= 8u) st += 5; c &= 7u; }
+        else { c = w - 8u + 5u * (uint32_t)oc; if (c < 8u) v->c_rev = 1; else { v->c_stut = q / 8u; c = (c - 8u) * 3u & 7u; } }
+        v->c_from = CHOP[p->wtf].s[c];
+        v->c_end = CHOP[p->wtf].n;
+        v->c_pos = v->c_rev ? (c < 7u ? CHOP[p->wtf].s[c + 1u] : v->c_end) - 4u : v->c_from;
+        v->c_pos <<= 12;
+        v->c_rate = (uint32_t)(((uint64_t)pitch_q16(st * 4096) * 1858u) >> 16);                                                    /* 20000 / 44100 */
+        if (!v->c_rate) v->c_rate = 1;
+        v->c_n = 0;
+        v->c_len = x_cut ? 1764u + (100u - x_cut) * 220u : 0xFFFFFFFFu;
+        for (i = 0; i < XV; i++) if (i != k && xv[i].on) { xv[i].gate = 0; xv[i].st = xv[i].fst = 4; xv[i].quick = 1; }   /* one chop at a time, as on the machines */
+        v->env = 0;
+    }
 }
 static void x_off(uint32_t note)
 {
@@ -137,6 +167,7 @@ static void x_voice(xv_t *v, const xg_t *g, int32_t *L, int32_t *R, uint32_t vi,
     n = (int32_t)v->note << 12;
     if (p->glide) v->cur += (int32_t)(((int64_t)(n - v->cur) * p->glide) >> 15); else v->cur = n;
     v->pe = mq30(v->pe, 1046291000);                                     /* 28 ms */
+    if (p->osc == 7u) v->cur = 60 << 12;
     note = v->cur + bend + g->vib + mq30(p->penv, v->pe);
     inc = pitch_q16(note - (69 << 12));
     { uint64_t x = ((uint64_t)INC_A4 * inc) >> 16; inc = x > 0x70000000u ? 0x70000000u : (uint32_t)x; }
@@ -247,6 +278,27 @@ static void x_voice(xv_t *v, const xg_t *g, int32_t *L, int32_t *R, uint32_t vi,
             ks[v->ksw] = (int16_t)sat16(a);
             v->ksw = (v->ksw + 1u) & 4095u;
             buf[s] = o * 4 + o / 2;
+        }
+        break;
+    }
+    case 7: {
+        const int8_t *d = CHOP_D + CHOP[p->wtf].at;
+        uint32_t rate = (uint32_t)(((uint64_t)v->c_rate * pitch_q16(bend)) >> 16), end = v->c_end - 2u;
+        for (s = 0; s < CB; s++) {
+            uint32_t i = v->c_pos >> 12;
+            int32_t a;
+            if (i >= end || (v->c_rev && i <= v->c_from) || v->c_n >= v->c_len) { buf[s] = 0; if (!v->quick) { v->gate = 0; v->st = v->fst = 4; v->quick = 1; } continue; }
+            a = CHOP_MU[d[i] + 127];
+            a += ((CHOP_MU[d[i + 1u] + 127] - a) * (int32_t)(v->c_pos >> 4 & 255u)) >> 8;
+            if (v->c_n < 64u) a = a * (int32_t)v->c_n >> 6;               /* no click where the knife went in */
+            if (end - i < 64u) a = a * (int32_t)(end - i) >> 6;
+            if (v->c_rev && i - v->c_from < 64u) a = a * (int32_t)(i - v->c_from) >> 6;
+            if (v->c_len - v->c_n < 128u) a = a * (int32_t)(v->c_len - v->c_n) >> 7;
+            if (v->c_stut) { uint32_t m = v->c_n % v->c_stut, z = v->c_stut - m; if (m < 48u) a = a * (int32_t)m / 48; if (z < 96u) a = a * (int32_t)z / 96; }
+            buf[s] = a * 32;
+            v->c_n++;
+            if (v->c_stut && v->c_n % v->c_stut == 0u) v->c_pos = v->c_from << 12;
+            else if (v->c_rev) v->c_pos -= rate; else v->c_pos += rate;
         }
         break;
     }
@@ -418,8 +470,8 @@ static void x_block(int32_t *L, int32_t *R, int32_t bend, int32_t mod)   /* CB f
     int32_t mo, wc, wh, wa, vw, pk = 0, gl;
     xg_t g;
     x_tick++;
-    x_thrs += (((int32_t)x_thr * 41) - x_thrs + 15) >> 4;                 /* the levers ease */
-    x_mors += (((int32_t)p->morph + ((int32_t)x_morph - 50) * 82) - x_mors) >> 4;
+    x_thrs += (((int32_t)(p->osc == 7u ? 0u : x_thr) * 41) - x_thrs + 15) >> 4;                 /* the levers ease */
+    x_mors += (((int32_t)p->morph + (p->osc == 7u ? 0 : (int32_t)x_morph - 50) * 82) - x_mors) >> 4;
     { int32_t t = ((int32_t)p->drive + (int32_t)x_drv - 50) * 256; x_drvs += ((t < 0 ? 0 : t > 25600 ? 25600 : t) - x_drvs) >> 4; }
     mo = x_mors < 0 ? 0 : x_mors > 4096 ? 4096 : x_mors;
     {   /* LFO: faster with the revs, its wave is the engine's */
@@ -442,7 +494,7 @@ static void x_block(int32_t *L, int32_t *R, int32_t bend, int32_t mod)   /* CB f
     g.motion = p->motion;
     gl = (int32_t)x_gear - 1; if (gl < 0) gl = 0; if (gl > 5) gl = 5;
     g.gearst = GR[gl];
-    g.gear = gl == 1 ? 0 : 1147 * (1638 + p->harm * 6 / 10) >> 12;
+    g.gear = gl == 1 || p->osc == 7u ? 0 : 1147 * (1638 + p->harm * 6 / 10) >> 12;
     g.sub = p->sub;
     g.fmi = p->fmi * (4096 + x_thrs * 4 / 5) >> 12;
     g.vib = (x_lfo * p->motion >> 12) * 12 / 100 + mod + (wa > 1229 ? (V_SIN[(x_tick * 1575u / 100u * 1u) & 4095u] >> 3) * 8 / 100 * wa >> 12 : 0);
@@ -523,7 +575,7 @@ static void x_set(uint32_t n)
     uint32_t i;
     for (i = 0; i < XV; i++) xv[i].on = 0;
     x_p = n; x_last = 0; x_dc[0] = x_dc[1] = x_dc[2] = x_dc[3] = 0;
-    x_mors = V12_PATCH[n].morph + ((int32_t)x_morph - 50) * 82; x_wipe = XEN;
+    x_mors = V12_PATCH[n].morph + (V12_PATCH[n].osc == 7u ? 0 : (int32_t)x_morph - 50) * 82; x_wipe = XEN;
 }
 
 /* after each block: us it took of the 5805 there are. Late = crackles, so voices go before that happens */

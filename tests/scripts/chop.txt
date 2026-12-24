@@ -1,0 +1,24 @@
+1300 btn 3
+1310 btn 3
+1320 btn 3
+1330 btn 3
+1340 btn 3
+1350 btn 3
+1360 btn 3
+2500 keys 0x1
+2800 shot
+3000 keys 0x4
+3200 keys 0x10
+3600 keys 0x40
+3900 keys 0x2
+4500 keys 0x100000
+5200 keys 0
+5300 enc 3 15
+5400 keys 0x1
+5600 keys 0x80
+5800 keys 0x200
+6000 keys 0
+6100 enc 3 -15
+6200 btn 12
+10000 btn 12
+11000 end

@@ -4,12 +4,14 @@ Firmware per M-VAVE FM-1. *Drive your sound.*
 
 ![Il cruscotto](docs/screen.png)
 
-**Stato: 0.2.** La 0.1 si è installata e avviata su un FM-1 vero. La nuova grafica della 0.2 è provata nel simulatore.
+**Stato: 0.3.** La 0.1 si è installata e avviata su un FM-1 vero. La grafica della 0.2 e i CHOP della 0.3 sono provati nel simulatore.
 
 ## Cosa contiene
 
-46 suoni: i 43 di VITTORIA V12, Racing Synthesizer (GLO, INDUSTRIAL, COSMIC, ASCENSION, BASS + 808, KEYS) e i tre
-dell'FM-1 (IGNITION, V12 SUB, ALIENBELLS), con i loro effetti.
+56 suoni: i 43 di VITTORIA V12, Racing Synthesizer (GLO, INDUSTRIAL, COSMIC, ASCENSION, BASS + 808, KEYS) e i tre
+dell'FM-1 (IGNITION, V12 SUB, ALIENBELLS), con i loro effetti, e i dieci CHOP: finti dischi creati da
+`tools/gen_chops.py`, tagliati in otto. Tasti bianchi: i tagli, poi gli stessi più acuti. Tasti neri: al contrario, e gli
+ultimi tre a raffica. KNOB 2 = CUT (tagli più corti), KNOB 3 = PITCH.
 
 | Comando | Cosa fa |
 | --- | --- |
@@ -35,7 +37,7 @@ Al massimo 6 voci (12 sul web); se il processore rallenta, il firmware ne usa me
 
 ## Compilare
 
-Su GitHub la compilazione parte da sola a ogni modifica del ramo `vittoria-v12-os`. Il pacchetto `vittoria-0.2.fwsc` è
+Su GitHub la compilazione parte da sola a ogni modifica del ramo `vittoria-v12-os`. Il pacchetto `vittoria-0.3.fwsc` è
 tra gli Artifacts del run, nella scheda Actions.
 In locale: `tools/get_toolchain.sh`, l'AC79 SDK di JieLi, poi `./build.sh`.
 

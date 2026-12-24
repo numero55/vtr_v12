@@ -44,7 +44,7 @@ def glyphs(name, f, chars, track=0, slant=0.0):
 UP = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -+.%/=>#:&"
 def orb(size, w):
     f = font("Orbitron-wght.ttf", size, w); f.axes_now = [w]; return f
-glyphs("F_NOTE", orb(38, 900), "ABCDEFGV0123456789#-", 0, .12)
+glyphs("F_NOTE", orb(38, 900), "ABCDEFGTUV0123456789#-", 0, .12)
 glyphs("F_LOGO", orb(30, 900), "VITORA12 ", 1, .12)
 glyphs("F_N1", orb(23, 700), UP)
 glyphs("F_N2", orb(18, 700), UP)

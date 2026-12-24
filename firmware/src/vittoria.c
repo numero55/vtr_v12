@@ -5,6 +5,7 @@
  *   keys          play                         MASTER   volume
  *   PRESETS       the 43 sounds of VITTORIA V12, then IGNITION / V12 SUB / ALIENBELLS    SEL   the next bank
  *   KNOB 1        DRIVE                        KNOB 4   tempo                    ALGORITHM   GEAR 1..6
+ *   CHOP          KNOB 2 CUT (shorter chops), KNOB 3 PITCH; white keys chops, black keys backwards and stutter
  *   KNOB 2        THROTTLE (V12), ACCEL: IGNITION's run-up in ms (the FM three)
  *   KNOB 3        MORPH combustion > harmonic > choir (V12), IDLE: where the run-up starts (the FM three)
  *   PLAY          AUTOPILOT on / off           ARP      a new phrase
@@ -33,7 +34,10 @@ static void clock_rt(uint32_t st);
 #include "v12_tables.h"
 
 /* ---- parameters: the main loop writes, the ISR reads */
-#define NPATCH (NV12 + 3u)                  /* the 43 of VITTORIA V12, then the FM-1's own three */
+#define NPATCH (NV12 + 3u + NCHOPS)         /* the 43 of VITTORIA V12, the FM-1's own three, CHOP */
+#define IS_X(n) ((n) < NV12 || (n) >= NV12 + 3u)   /* the V12 engine plays it (else FM) */
+#define XI(n) ((n) < NV12 ? (n) : (n) - 3u)     /* its place in V12_PATCH */
+#define IS_CHOP(n) ((n) >= NV12 + 3u)
 static volatile uint32_t p_drive = 50, p_accel = 1050, p_depth = 12, p_mode, p_seed = 126, p_click;
 static volatile int32_t p_oct;
 static volatile uint32_t v_x = 1;                         /* a V12 sound is on (else v_patch, FM) */
@@ -168,8 +172,8 @@ static void v_set_patch(uint32_t n)
     for (i = 0; i < NV; i++) vo[i].on = 0;      /* (the output's own fade hides the cut: see x_fade) */
     nheld = 0; v_since_off = 0xFFFFFFu; d_lp = 0;
     n %= NPATCH;
-    v_x = n < NV12;
-    if (v_x) x_set(n); else { v_patch = n - NV12; x_silence(); }
+    v_x = IS_X(n);
+    if (v_x) x_set(XI(n)); else { v_patch = n - NV12; x_silence(); }
 }
 static uint32_t x_next = 255;                   /* a patch waiting for the fade-out */
 static int32_t x_fade = 32767;
@@ -247,7 +251,7 @@ static int32_t deg_semis(int32_t d)
     return d < 0 ? AM[d + 7] - 12 : AM[d % 7] + 12 * (d / 7);
 }
 static uint32_t x_p;
-static int32_t base_note(void) { return (v_x ? 60 + 12 * V12_PATCH[x_p].oct : V_PATCH[v_patch].mono ? 36 : 60) + 12 * p_oct; }
+static int32_t base_note(void) { return (v_x && V12_PATCH[x_p].osc == 7u ? 56 : v_x ? 60 + 12 * V12_PATCH[x_p].oct : V_PATCH[v_patch].mono ? 36 : 60) + 12 * p_oct; }
 
 /* 24 a quarter; what falls due waits for its control block */
 #define TQ 40u
@@ -487,10 +491,10 @@ static void app_audio(int32_t *out, uint32_t n)
 
 /* ---- main loop */
 static uint32_t cur_patch;
-static const char *patch_name(uint32_t n) { return n < NV12 ? V12_PATCH[n].name : V_PATCH[n - NV12].name; }
-static uint32_t patch_bank(uint32_t n) { return n < NV12 ? V12_PATCH[n].bank : 6u; }
-static int32_t patch_key0(uint32_t n) { return 53 + (n < NV12 ? 12 * V12_PATCH[n].oct : V_PATCH[n - NV12].mono ? -12 : 0); }
-static uint32_t patch_mono(uint32_t n) { return n >= NV12 && V_PATCH[n - NV12].mono; }
+static const char *patch_name(uint32_t n) { return IS_X(n) ? V12_PATCH[XI(n)].name : V_PATCH[n - NV12].name; }
+static uint32_t patch_bank(uint32_t n) { return IS_X(n) ? V12_PATCH[XI(n)].bank : 6u; }
+static int32_t patch_key0(uint32_t n) { return 53 + (IS_X(n) ? 12 * V12_PATCH[XI(n)].oct : V_PATCH[n - NV12].mono ? -12 : 0); }
+static uint32_t patch_mono(uint32_t n) { return !IS_X(n) && V_PATCH[n - NV12].mono; }
 static void set_patch(uint32_t n) { cur_patch = n % NPATCH; push(Q_PATCH, cur_patch, 0); }
 static int quiet(void) { return !m_on && q_r == q_w; }
 #include "kit_mirror.h"
@@ -665,9 +669,10 @@ static void draw_dial(int32_t rpm)              /* rpm 0..1024 */
         }
         cv_px[i] = swap16(c);
     }
-    if (m_on && m_note < 128u && m_last < 128u) put_note(s, patch_mono(cur_patch) ? m_note : m_last); else put(s, "V12");
+    if (m_on && m_note < 128u && m_last < 128u) IS_CHOP(cur_patch) ? put(s, "CUT") : put_note(s, patch_mono(cur_patch) ? m_note : m_last); else put(s, "V12");
     vtc(119, 84, &F_NOTE, s, CHROME);
-    if (cur_patch < NV12) { char *p = put(s, "GEAR "); put_u(p, x_gear); } else put(s, "FM");
+    if (IS_CHOP(cur_patch)) { char *p = put(s, "PITCH "); int32_t d = (int32_t)p_depth - 12; if (d) *p++ = d < 0 ? '-' : '+'; put_u(p, (uint32_t)(d < 0 ? -d : d)); }
+    else if (cur_patch < NV12) { char *p = put(s, "GEAR "); put_u(p, x_gear); } else put(s, "FM");
     vtc(120, 121, &F_T, s, C_ACC);
     for (i = 0; i < 4u; i++) {                  /* the beat */
         uint32_t b = (clk_tick ? clk_tick - 1u : 0u) / 24u % 4u;
@@ -711,18 +716,20 @@ static void cell(uint32_t i, const char *name, uint32_t v, uint32_t full)   /* a
     uint32_t hot = knob_hot == i + 1u;
     plate(x, 0, 58, 25, hot);
     vt(x + 5, 6, &F_S, name, hot ? C_BLACK : C_MUTE);
-    put_u(s, v);
+    if (name[0] == 'P') { char *q = s; if (v != 12u) *q++ = v < 12u ? '-' : '+'; put_u(q, v < 12u ? 12u - v : v - 12u); }   /* PIT: from the middle */
+    else put_u(s, v);
     vtr(x + 54, 4, &F_T, s, hot ? C_BLACK : C_INK);
     cv_rect(x + 4, 19, 50, 3, hot ? RGB(110, 160, 20) : C_EDGE);
     for (k = 0; k < w; k++) cv_rect(x + 4 + k, 19, 1, 3, hot ? C_BLACK : lut_on[k * 4]);
 }
 static void draw_bottom(void)
 {
-    uint32_t v12 = cur_patch < NV12;
+    uint32_t v12 = cur_patch < NV12, chop = IS_CHOP(cur_patch);
     draw_top();
     cv_carbon(240, 26, 214);
     cell(0, "DRV", p_drive, 100);
     if (v12) { cell(1, "GAS", x_thr, 100); cell(2, "MRP", x_morph, 100); }
+    else if (chop) { cell(1, "CUT", x_thr, 100); cell(2, "PIT", p_depth, 24); }
     else { cell(1, "ACC", p_accel / 10u, 600); cell(2, "IDL", p_depth, 24); }
     cell(3, clk_ext() ? "SYN" : "BPM", (clock_bpm10() + 5u) / 10u, 240);
     cv_blit(0, 214);
@@ -869,6 +876,10 @@ static void app_main(void)
         } else {
             if ((e = fm1_enc_take(ENC_KNOB1)) != 0) { p_drive = (uint32_t)clampi((int32_t)p_drive + e * 2, 0, 100); x_drv = p_drive; knob(1); chg = 1; }
             if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0) { x_gear = (uint32_t)clampi((int32_t)x_gear + e, 1, 6); say("GEAR ", x_gear, ""); dial_sig = ~0u; chg = 1; }
+            if (IS_CHOP(cur_patch)) {
+                if ((e = fm1_enc_take(ENC_KNOB2)) != 0) { x_thr = (uint32_t)clampi((int32_t)x_thr + e * 4, 0, 100); knob(2); chg = 1; }
+                if ((e = fm1_enc_take(ENC_KNOB3)) != 0) { p_depth = (uint32_t)clampi((int32_t)p_depth + e, 0, 24); knob(3); dial_sig = ~0u; chg = 1; }
+            }
             if (cur_patch < NV12) {
                 if ((e = fm1_enc_take(ENC_KNOB2)) != 0) { x_thr = (uint32_t)clampi((int32_t)x_thr + e * 4, 0, 100); knob(2); chg = 1; }
                 if ((e = fm1_enc_take(ENC_KNOB3)) != 0) { x_morph = (uint32_t)clampi((int32_t)x_morph + e * 2, 0, 100); knob(3); chg = 1; }
@@ -887,6 +898,7 @@ static void app_main(void)
             static uint32_t t;
             if (page == 2u && fm1_ms - t > 250u) { t = fm1_ms; draw_load(); }
         }
+        x_cut = x_thr; x_pitch = p_depth; x_shift = 12 * p_oct;
         if (chg) { dirty = 1; t_change = fm1_ms; }
         midi_poll(0);
 
@@ -923,6 +935,7 @@ static void app_main(void)
                 uint32_t sig;
                 t_dial = fm1_ms;
                 if (fm1_ms - t_boot < 1700u) tg = 1024;                    /* the ignition check: a full sweep */
+                else if (IS_CHOP(cur_patch)) tg = clampi(m_level * 1100 >> 15, 0, 1024);
                 else if (cur_patch < NV12) tg = clampi(tg + (m_on ? 90 : 0) + (int32_t)x_thr * 82 / 10, 0, 1024);
                 else if (m_on) {
                     int32_t r = (int32_t)(pitch_q16(m_semis) >> 6);       /* Q10 */

@@ -25,25 +25,31 @@ for (const e of E) {
   o.push(`{${e.n},${e.r.length},${e.lfo},{${pad(e.amp.map(q12), 12)}},{${pad(gap.map(g => g + 'u'), 12)}},${semis(e.body)},${semis(e.res)},${semis(e.met)},${q12(e.resQ / 4)},${q12(e.ma)},${q12(e.noise)},${Math.round(3 / e.dec / Math.max(1, e.n / 2) * 256)},${Math.round(e.jit / Math.max(1, e.n) * 2 ** 32)}u,{${pad(e.r.map(r => Math.round(r * 65536) + 'u'), 12)}},{${pad(e.w.map(w => Math.round(w / nrm * 1.5 * 4096)), 12)}}},`);
 }
 o.push('};');
-const all = [...FACTORY, ...PACKS], BANKS = [...MODES, 'BASS + 808', 'KEYS'];
-o.push(`#define NV12 ${all.length}u`, `#define V12_WT_ENGS 4u`);
+// CHOP: [name, record 0..5, semitones, space, drive, filter, delay, extra]; played by v12.h's oscillator 7 from chops.h
+const CHOPS = [['SOUL CHOP', 0, 0, .25, .12, .85, 0], ['CHIPMUNK', 0, 7, .3, .1, .9, .12], ['SLOWED SOUL', 0, -5, .7, .15, .62, .2],
+  ['DUSTY KEYS', 1, 0, .2, .2, .75, 0], ['VELVET CUT', 2, 0, .35, .1, .85, 0], ['BROKEN TAPE', 2, -5, .5, .45, .55, .25],
+  ['HORN CHOP', 3, 0, .2, .2, .88, 0], ['VOX CUT', 4, 0, .3, .1, .95, .15], ['GHOST VOX', 4, -7, .85, .1, .6, .35], ['FUNK SLICE', 5, 0, .15, .2, .9, 0]]
+  .map(([name, src, st, space, drive, filter, delay]) => Object.assign(P0(name, space, drive, filter, delay), { chop: src, st }));
+function P0(name, space, drive, filter, delay) { return { name, mode: 'GLO', eng: 5, osc: 'fm', m: { comb: 0, harm: 1, filter, drive, space, motion: 0 }, a: { A: .001, D: 1, S: 1, R: .06, res: .08, detune: 0, vol: .9, delay, fb: .4, stereo: .5, glide: 0 }, x: { morph: .5, sub: 0, env: 0, fsus: 1, slope: 12, penv: 0, fmi: 0 } }; }
+const all = [...FACTORY, ...PACKS, ...CHOPS], BANKS = [...MODES, 'BASS + 808', 'KEYS'];
+o.push(`#define NV12 ${all.length - CHOPS.length}u`, `#define NCHOPS ${CHOPS.length}u`, `#define V12_WT_ENGS 4u`);
 o.push('typedef struct { const char *name; uint8_t bank, eng, osc, slope, drive, wtf; int8_t oct; uint16_t comb, harm, motion, stereo, space, sub, delay, fb, morph, vowel, wt, fmi, gspread, vol, resq, bright, glide, glen; int32_t cut, env, penv; uint32_t ainc, dk, rk, fdk, sus, fsus, lfo, fmr, det, ksk; } v12_patch_t;');
-o.push('static const v12_patch_t V12_PATCH[NV12] = {');
+o.push('static const v12_patch_t V12_PATCH[NV12 + NCHOPS] = {');
 const wtE = [];
 for (const raw of all) {
-  const p = sanitize(raw), { m, a, x } = p, osc = OSCS.indexOf(p.osc);
-  const bank = raw.pack === 'BASS' ? 4 : raw.pack === 'KEYS' ? 5 : MODES.indexOf(p.mode);
+  const p = sanitize(raw), { m, a, x } = p, osc = raw.chop != null ? 7 : OSCS.indexOf(p.osc);
+  const bank = raw.chop != null ? 7 : raw.pack === 'BASS' ? 4 : raw.pack === 'KEYS' ? 5 : MODES.indexOf(p.mode);
   if (p.osc === 'wt' && !wtE.includes(p.eng)) wtE.push(p.eng);
   const D = Math.max(.005, a.D), R = Math.max(.01, a.R), dk = (s) => q30(Math.exp(-4.6 * N / (s * SR)));
-  const vol = Math.min(1.4, a.vol * (raw.pack === 'BASS' ? 1.7 : 1) * ({ pluck: 1.7, grain: 1.35, fm: .9 }[p.osc] || 1) * (1 + Math.max(0, x.morph - .5) * .9) * (1 - m.drive * .25));
-  o.push(`{"${p.name}",${bank},${p.eng},${osc},${x.slope},${Math.round(m.drive * 75)},${Math.max(0, wtE.indexOf(p.eng))},${raw.oct || 0},` +
+  const vol = Math.min(1.4, a.vol * (raw.chop != null ? 1.6 : 1) * (raw.pack === 'BASS' ? 1.7 : 1) * ({ pluck: 1.7, grain: 1.35, fm: .9 }[p.osc] || 1) * (1 + Math.max(0, x.morph - .5) * .9) * (1 - m.drive * .25));
+  o.push(`{"${p.name}",${bank},${p.eng},${osc},${x.slope},${Math.round(m.drive * 75)},${raw.chop ?? Math.max(0, wtE.indexOf(p.eng))},${raw.oct || 0},` +
     [m.comb, m.harm, m.motion, a.stereo, m.space, x.sub, a.delay + m.space * .08, a.fb, x.morph, Math.min(3.999, x.vowel), x.wt, x.fmi, x.gspread, vol, a.res * 11 / 4, .15 + x.bright * .8].map(q12).join(',') +
     `,${a.glide > .005 ? Math.round((1 - Math.exp(-N / (a.glide * SR * .3))) * 32768) : 0},${Math.max(256, Math.floor(SR * (.02 + x.grain * .25)))},` +
     `${q12(22.505 + (m.filter * .86 + .08) * 112.8)},${q12(x.env * 72)},${q12(x.penv)},` +
     [q30(N / (Math.max(.001, a.A) * SR)), dk(D), dk(R), dk(D * 1.2), q30(a.S), q30(x.fsus)].map(v => v + 'u').join(',') +
-    `,${Math.round(x.lfo * (.4 + m.motion * 1.2) * N / SR * 2 ** 32)}u,${Math.round(x.fmr * 65536)}u,${Math.round(a.detune * .0145 * 2 ** 20)}u,${Math.round(6.9078 / Math.max(.05, x.pdecay) * 2 ** 22)}u},`);
+    `,${Math.round(x.lfo * (.4 + m.motion * 1.2) * N / SR * 2 ** 32)}u,${raw.chop != null ? raw.st + 24 : Math.round(x.fmr * 65536)}u,${Math.round(a.detune * .0145 * 2 ** 20)}u,${Math.round(6.9078 / Math.max(.05, x.pdecay) * 2 ** 22)}u},`);
 }
-o.push('};', `static const char *const V12_BANK[7] = {${[...BANKS, 'FM-1'].map(b => `"${b}"`).join(',')}};`);
+o.push('};', `static const char *const V12_BANK[8] = {${[...BANKS, 'FM-1', 'CHOP'].map(b => `"${b}"`).join(',')}};`);
 if (wtE.length !== 4) throw new Error('wavetable engines: ' + wtE);
 // wavetables: sine, [engine], saw, square, formant; 1024 points
 const T = 1024, W = [], frame = (f) => { const v = []; for (let i = 0; i < T; i++) v.push(f(i / T) * 16384); return v; }, S = (x) => Math.sin(2 * Math.PI * x);
