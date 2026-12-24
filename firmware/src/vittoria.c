@@ -18,7 +18,7 @@
 #define STORE_MAGIC 0x32315656u                 /* "VV12" */
 #define BACKUP_TAG0 'V'
 #define BACKUP_TAG1 'V'
-#define CV_MAX (240u * 162u)
+#define CV_MAX (240u * 172u)
 #ifdef DINGHY_HOST
 #define FM1_TICKS_PER_US 24u
 static uint32_t fm1_ticks(void) { return 0; }
@@ -545,14 +545,79 @@ static void set_load(void)
     for (i = 0; i < NGAR; i++) setup_check(&set.gar[i]);
 }
 
-/* ---- the screen */
-#define C_NIGHT RGB(12, 9, 38)
-#define C_VEIL RGB(48, 38, 104)
-#define C_LILAC RGB(185, 166, 255)
-#define C_AMBER RGB(255, 166, 48)
-#define C_ICE RGB(241, 238, 255)
-#define C_STOP RGB(255, 68, 102)
-#define C_WINE RGB(96, 24, 56)
+/* ---- the screen: VITTORIA V12's cockpit. Violet and acid green, chrome, carbon, as the web page */
+#include "dash.h"
+#define DH 172u                                 /* the dial's canvas, at y = 18 */
+#define C_ACC RGB(182, 255, 31)
+#define C_VIO RGB(155, 77, 255)
+#define C_INK RGB(233, 240, 244)
+#define C_MUTE RGB(150, 138, 186)
+#define C_EDGE RGB(50, 40, 74)
+#define C_PANEL RGB(20, 14, 34)
+static uint16_t lut_on[256], lut_off[256], lut_cr[32];   /* the scale lit and dark; chrome, dark to bright */
+static uint16_t mix565(uint32_t bg, uint32_t fg, uint32_t k)   /* k 0..32 */
+{
+    uint32_t a = (bg | bg << 16) & 0x07E0F81Fu, b = (fg | fg << 16) & 0x07E0F81Fu;
+    a = ((a * (32u - k) + b * k) >> 5) & 0x07E0F81Fu;
+    return (uint16_t)(a | a >> 16);
+}
+static void theme_init(void)
+{
+    static const uint8_t AT[6] = {0, 110, 146, 198, 199, 255}, ST[6][3] = {{112, 32, 255}, {190, 92, 255}, {120, 236, 70}, {182, 255, 31}, {240, 250, 255}, {255, 255, 255}};
+    uint32_t i, k = 0, c;
+    for (i = 0; i < 256u; i++) {
+        uint32_t v[3], n, d;
+        while (k < 4u && i > AT[k + 1u]) k++;
+        n = i - AT[k]; d = AT[k + 1u] - AT[k];
+        for (c = 0; c < 3u; c++) v[c] = (ST[k][c] * (d - n) + ST[k + 1u][c] * n) / d;
+        lut_on[i] = RGB(v[0], v[1], v[2]);
+        lut_off[i] = i >= 198u ? RGB(66, 60, 84) : RGB(16u + v[0] / 7u, 10u + v[1] / 9u, 26u + v[2] / 9u);
+    }
+    for (i = 0; i < 32u; i++) {                 /* shadows lean to violet, lights are cold white */
+        uint32_t g = i * 255u / 31u;
+        lut_cr[i] = RGB(g * 90u / 100u + 8u, g * 88u / 100u + g * g / 2200u, g * 92u / 100u + (255u - g) / 9u);
+    }
+}
+static uint16_t carbon(uint32_t x, uint32_t y)
+{
+    return ((x + y) >> 2 ^ y >> 2) & 1u ? RGB(16, 12, 24) : RGB(0, 0, 8);
+}
+static void cv_carbon(uint32_t w, uint32_t h, uint32_t y0)
+{
+    uint32_t x, y;
+    cv_begin(w, h, C_BLACK);
+    for (y = 0; y < cv_h; y++) for (x = 0; x < w; x++) cv_px[y * w + x] = swap16(carbon(x, y + y0));
+}
+/* text over what is there (cv_text assumes black) */
+#define CHROME 1u                               /* as a colour: polished metal, a horizon across the letters */
+static int32_t vt(int32_t x, int32_t y, const felucca_font_t *f, const char *s, uint16_t col)
+{
+    uint32_t c = col;
+    for (; *s; s++) {
+        uint32_t gi = glyph(f, (uint8_t)*s), gx, gy, w = f->bw[gi], bpr = (w + 1u) / 2u;
+        const uint8_t *gd = f->data + f->off[gi];
+        for (gy = 0; gy < f->h; gy++) {
+            if (col == CHROME) {                /* white, grey, the horizon, white again, dark */
+                uint32_t q = gy * 100u / f->h;
+                c = lut_cr[q < 46u ? 31u - q * 11u / 46u : q < 54u ? 15u : q < 72u ? 31u : 31u - (q - 72u) * 12u / 28u];
+            }
+            for (gx = 0; gx < w; gx++) {
+                uint32_t v = gd[gy * bpr + gx / 2u];
+                int32_t px = x - f->pad + (int32_t)gx, py = y + (int32_t)gy;
+                v = gx & 1u ? v & 15u : v >> 4;
+                if (v && (uint32_t)px < cv_w && (uint32_t)py < cv_h) {
+                    uint16_t *q = &cv_px[(uint32_t)py * cv_w + (uint32_t)px];
+                    *q = swap16(mix565(swap16(*q), c, (v * 32u + 7u) / 15u));
+                }
+            }
+        }
+        x += f->adv[gi];
+    }
+    return x;
+}
+static void vtc(int32_t cx, int32_t y, const felucca_font_t *f, const char *s, uint16_t c) { vt(cx - text_w(f, s) / 2, y, f, s, c); }
+static void vtr(int32_t x1, int32_t y, const felucca_font_t *f, const char *s, uint16_t c) { vt(x1 - text_w(f, s), y, f, s, c); }
+
 static char *put(char *p, const char *a) { while (*a) *p++ = *a++; *p = 0; return p; }
 static char *put_u(char *p, uint32_t v)
 {
@@ -570,123 +635,180 @@ static char *put_note(char *p, uint32_t n)
     if (n >= 12u) return put_u(p, n / 12u - 1u);
     return put(p, "-1");
 }
-/* a point on the dial: a in 1/4096 turn, clockwise from the right */
-static int32_t dx(uint32_t a, int32_t r) { return (V_SIN[(a + 1024u) & 4095u] * r + 16384) >> 15; }
-static int32_t dy(uint32_t a, int32_t r) { return (V_SIN[a & 4095u] * r + 16384) >> 15; }
-#define A0 1638u                                /* the dial runs from 0.4 to 1.1 turns */
-#define ASPAN 2867u
-#define CX 120
-#define CY 100
+
 static void draw_dial(int32_t rpm)              /* rpm 0..1024 */
 {
     char s[16];
-    uint32_t i, k, lit = (uint32_t)(clampi(rpm, 0, 1024) * 45 + 512) >> 10;
-    int32_t y, x;
-    cv_begin(240, 162, C_BLACK);
-    for (i = 0; i < 45u; i++) {                 /* 45 segments, the last ten red */
-        uint32_t hot = i >= 35u;
-        uint16_t c = i < lit ? (hot ? C_STOP : C_AMBER) : (hot ? C_WINE : C_VEIL);
-        for (k = 0; k < 9u; k++) {
-            uint32_t a = A0 + i * ASPAN / 45u + k * 5u + 8u;
-            cv_line(CX + dx(a, 84), CY + dy(a, 84), CX + dx(a, 97), CY + dy(a, 97), c);
+    int32_t n = clampi(rpm, 0, 1024) * 255 >> 6;   /* the needle, 1/16 of a step of the scale */
+    uint32_t i, flash = rpm > 985 && (fm1_ms / 60u & 1u);   /* on the limiter the red zone flashes */
+    cv_begin(240, DH, C_BLACK);
+    for (i = 0; i < 240u * DH; i++) {
+        uint32_t k = DIAL_K[i], a = DIAL_A[i], cov = k & 31u, c;
+        int32_t d;
+        if (!k) { cv_px[i] = swap16(carbon(i % 240u, i / 240u + 18u)); continue; }
+        d = n - (int32_t)a * 16;                /* > 0: the needle is past this pixel */
+        switch (k >> 5) {
+        case 1:
+            c = d >= 8 ? lut_on[a] : d <= -8 ? lut_off[a] : mix565(lut_off[a], lut_on[a], (uint32_t)(d + 8) * 2u);
+            if (flash && a >= 198u) c = C_ACC;
+            c = mix565(0, c, cov + 1u);
+            break;
+        case 7: c = lut_cr[cov]; break;
+        case 2: if (d < -24 || n < 8) continue; c = mix565(0, lut_on[a], d < 0 ? cov * (uint32_t)(24 + d) / 24u : cov); break;
+        case 3: c = mix565(0, d >= 0 && n > 8 ? C_MUTE : C_EDGE, cov + 1u); break;
+        case 4: c = mix565(0, d >= 0 ? C_WHITE : a >= 190u ? C_ACC : C_MUTE, cov + 1u); break;
+        default: c = mix565(0, C_VIO, cov * 2u / 3u); break;
         }
-    }
-    for (i = 0; i < 10u; i++) {                 /* x 1000 */
-        uint32_t a = A0 + i * ASPAN / 9u;
-        s[0] = (char)('0' + i); s[1] = 0;
-        cv_text(CX + dx(a, 69) - text_w(&FONT_S, s) / 2, CY + dy(a, 69) - 8, &FONT_S, s, i >= 7u ? C_STOP : C_LILAC);
-    }
-    {                                           /* the needle's tip, outside the note */
-        uint32_t a = A0 + (uint32_t)(clampi(rpm, 0, 1024) * (int32_t)ASPAN >> 10);
-        for (k = 0; k < 5u; k++) {
-            x = CX + (int32_t)(k % 3u) - 1; y = CY + (int32_t)(k / 3u);
-            cv_line(x + dx(a, 40), y + dy(a, 40), x + dx(a, 58), y + dy(a, 58), C_ICE);
+        if (k >> 5 == 6u || k >> 5 == 4u) {     /* the needle runs behind nothing: over the wash and the numbers */
+            int32_t e = d < 0 ? -d : d;
+            if (e < 24) c = mix565(c, C_ACC, (uint32_t)(e < 8 ? 32 : 32 - (e - 8) * 2));
         }
+        cv_px[i] = swap16(c);
     }
     if (m_on && m_note < 128u && m_last < 128u) put_note(s, patch_mono(cur_patch) ? m_note : m_last); else put(s, "V12");
-    cv_text(CX - text_w(&FONT_L, s) / 2, CY - 18, &FONT_L, s, m_on ? C_ICE : C_LILAC);
-    if (clk_run) {                              /* the beat */
+    vtc(119, 84, &F_NOTE, s, CHROME);
+    if (cur_patch < NV12) { char *p = put(s, "GEAR "); put_u(p, x_gear); } else put(s, "FM");
+    vtc(120, 121, &F_T, s, C_ACC);
+    for (i = 0; i < 4u; i++) {                  /* the beat */
         uint32_t b = (clk_tick ? clk_tick - 1u : 0u) / 24u % 4u;
-        for (i = 0; i < 4u; i++) cv_rect(CX - 27 + (int32_t)i * 15, CY + 34, 9, 6, i == b ? (i ? C_AMBER : C_STOP) : C_VEIL);
+        cv_rect(92 + (int32_t)i * 15, 147, 11, 4, clk_run && i == b ? (i ? C_VIO : C_ACC) : C_EDGE);
     }
-    cv_blit(0, 20);
+    cv_blit(0, 18);
 }
-static void draw_top(void)
-{
-    char s[24], *p;
-    cv_begin(240, 18, C_BLACK);
-    cv_text(6, 1, &FONT_S, "VITTORIA V12 OS", C_LILAC);
-    p = put(s, "OCT ");
-    *p++ = p_oct < 0 ? '-' : '+'; *p++ = (char)('0' + (p_oct < 0 ? -p_oct : p_oct)); *p = 0;
-    cv_text(234 - text_w(&FONT_S, s), 1, &FONT_S, s, C_LILAC);
-    cv_blit(0, 0);
-}
-static char msg[40];                            /* the bottom line: what was just touched, else DRIVE and the tempo */
-static uint32_t msg_t, msg_on, bottom_dirty;
+static char msg[40];                            /* what was just done: in the top line for a moment */
+static uint32_t msg_t, msg_on, bottom_dirty, knob_hot, knob_t;   /* knob_hot: 1..4, the knob being turned */
 static void say(const char *a, uint32_t v, const char *b)
 {
     char *p = put(msg, a);
     if (b) { p = put_u(p, v); put(p, b); }
     msg_t = fm1_ms; msg_on = bottom_dirty = 1;
 }
+static void knob(uint32_t k) { knob_hot = k; knob_t = fm1_ms; bottom_dirty = 1; }
+static void draw_top(void)
+{
+    char s[24], *p;
+    cv_carbon(240, 18, 0);
+    cv_rect(4, 3, 3, 12, C_ACC);
+    vt(12, 3, &F_T, msg_on ? msg : V12_BANK[patch_bank(cur_patch)], msg_on ? C_ACC : RGB(196, 150, 255));
+    if (p_oct) {
+        p = put(s, "OCT ");
+        *p++ = p_oct < 0 ? '-' : '+'; *p++ = (char)('0' + (p_oct < 0 ? -p_oct : p_oct)); *p = 0;
+    } else { p = put_u(s, cur_patch + 1u); p = put(p, "/"); put_u(p, NPATCH); }
+    vtr(236, 3, &F_T, s, p_oct ? C_ACC : C_MUTE);
+    cv_blit(0, 0);
+}
+static void plate(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t hot)   /* a panel in a chrome frame, or lit */
+{
+    cv_rect(x, y, w, h, lut_cr[9]);
+    cv_rect(x, y, w, 1, lut_cr[29]);
+    cv_rect(x, y + 1, 1, h - 2, lut_cr[20]);
+    cv_rect(x + 1, y + 1, w - 2, h - 2, hot ? C_ACC : C_PANEL);
+}
+static void cell(uint32_t i, const char *name, uint32_t v, uint32_t full)   /* a knob: its name, its value, a bar */
+{
+    char s[12];
+    int32_t x = (int32_t)i * 60 + 1, w = clampi((int32_t)v, 0, (int32_t)full) * 50 / (int32_t)full, k;
+    uint32_t hot = knob_hot == i + 1u;
+    plate(x, 0, 58, 25, hot);
+    vt(x + 5, 6, &F_S, name, hot ? C_BLACK : C_MUTE);
+    put_u(s, v);
+    vtr(x + 54, 4, &F_T, s, hot ? C_BLACK : C_INK);
+    cv_rect(x + 4, 19, 50, 3, hot ? RGB(110, 160, 20) : C_EDGE);
+    for (k = 0; k < w; k++) cv_rect(x + 4 + k, 19, 1, 3, hot ? C_BLACK : lut_on[k * 4]);
+}
 static void draw_bottom(void)
 {
-    char s[40], *p = s;
-    if (msg_on) p = put(s, msg);
-    else {
-        p = put(p, "DRIVE "); p = put_u(p, p_drive);
-        p = put(p, "   "); p = put_u(p, (clock_bpm10() + 5u) / 10u); p = put(p, clk_ext() ? " SYNC" : " BPM");
-    }
-    draw_text_box(0, 220, 240, &FONT_S, s, msg_on ? C_AMBER : C_LILAC, 1);
+    uint32_t v12 = cur_patch < NV12;
+    draw_top();
+    cv_carbon(240, 26, 214);
+    cell(0, "DRV", p_drive, 100);
+    if (v12) { cell(1, "GAS", x_thr, 100); cell(2, "MRP", x_morph, 100); }
+    else { cell(1, "ACC", p_accel / 10u, 600); cell(2, "IDL", p_depth, 24); }
+    cell(3, clk_ext() ? "SYN" : "BPM", (clock_bpm10() + 5u) / 10u, 240);
+    cv_blit(0, 214);
 }
-static void draw_name(void)                     /* big if it fits, else small with its number */
+static void draw_name(void)
 {
-    char s[40];
     const char *n = patch_name(cur_patch);
-    int big = text_w(&FONT_L, n) <= 236;
-    cv_begin(240, 36, C_BLACK);
-    if (big) cv_text((240 - text_w(&FONT_L, n)) / 2, 2, &FONT_L, n, C_ICE);
-    else { put(s, n); cv_text((240 - text_w(&FONT_S, s)) / 2, 10, &FONT_S, s, C_ICE); }
-    cv_blit(0, 182);
+    const felucca_font_t *f = text_w(&F_N1, n) <= 234 ? &F_N1 : text_w(&F_N2, n) <= 234 ? &F_N2 : &F_N3;
+    cv_carbon(240, 24, 190);
+    vtc(120, (22 - f->h) / 2, f, n, CHROME);
+    cv_blit(0, 190);
 }
-static void say_bank(void)
+static void say_bank(void) { bottom_dirty = 1; msg_on = 0; }
+static void draw_splash(void)
 {
-    char *p = put(msg, V12_BANK[patch_bank(cur_patch)]);
-    p = put(p, "  "); p = put_u(p, cur_patch + 1u); p = put(p, "/"); put_u(p, NPATCH);
-    msg_t = fm1_ms; msg_on = bottom_dirty = 1;
+    uint32_t i;
+    for (i = 0; i < 240u; i += 80u) {
+        cv_carbon(240, 80, i);
+        if (i == 80u) {
+            vtc(118, 4, &F_LOGO, "VITTORIA", CHROME);
+            vtc(118, 44, &F_LOGO, "V12", C_ACC);
+            cv_rect(20, 34, 200, 2, C_VIO);
+            cv_rect(20, 75, 200, 2, C_ACC);
+        }
+        cv_blit(0, i);
+    }
 }
 static uint32_t gar_i;
+static void draw_title(const char *a, const char *b)
+{
+    uint32_t i;
+    for (i = 34; i < 219u; i += 37u) { cv_carbon(240, 37, i); cv_blit(0, i); }
+    cv_carbon(240, 34, 0);
+    vt(12, 7, &F_N2, a, CHROME);
+    cv_rect(4, 7, 3, 14, C_ACC);
+    for (i = 0; i < 240u; i++) cv_rect((int32_t)i, 29, 1, 2, lut_on[i * 197u / 239u]);
+    cv_blit(0, 0);
+    cv_carbon(240, 21, 219);
+    vtc(120, 4, &F_T, b, C_MUTE);
+    cv_blit(0, 219);
+}
 static void draw_garage(void)
 {
     uint32_t i;
-    char s[32], *p;
-    lcd_fill(0, 18, 240, 222, C_BLACK);
-    draw_text_box(0, 22, 240, &FONT_S, "GARAGE", C_AMBER, 1);
+    char s[16], *p;
+    draw_title("GARAGE", "SEL LOAD     SAVE STORE");
     for (i = 0; i < NGAR; i++) {
         const setup_t *g = &set.gar[i];
-        cv_begin(240, 20, i == gar_i ? C_VEIL : C_BLACK);
-        p = put_u(s, i + 1u); p = put(p, "  ");
-        if (g->used) { p = put(p, patch_name(g->patch)); p = put(p, "  D"); p = put_u(p, g->drive); }
-        else p = put(p, "empty");
-        cv_text(12, 2, &FONT_S, s, i == gar_i ? C_ICE : g->used ? C_LILAC : C_VEIL);
-        cv_blit(0, 44u + i * 21u);
+        uint32_t here = i == gar_i;
+        cv_carbon(240, 21, 38u + i * 22u);
+        plate(4, 0, 232, 20, here);
+        put_u(s, i + 1u);
+        vtc(17, 5, &F_T, s, here ? C_BLACK : C_MUTE);
+        if (g->used) {
+            cv_rect(29, 4, 3, 12, here ? C_BLACK : C_VIO);
+            vt(40, 5, &F_T, patch_name(g->patch), here ? C_BLACK : C_INK);
+            p = put_u(s, g->tempo); put(p, " BPM");
+            vtr(230, 5, &F_T, s, here ? C_BLACK : C_MUTE);
+        } else vt(40, 5, &F_T, "FREE", here ? C_BLACK : RGB(92, 80, 124));
+        cv_blit(0, 38u + i * 22u);
     }
-    draw_text_box(0, 220, 240, &FONT_S, "SEL = LOAD   SAVE = STORE", C_AMBER, 1);
+}
+static void row(uint32_t y, const char *a, const char *b)
+{
+    cv_carbon(240, 27, y);
+    plate(4, 0, 232, 26, 0);
+    vt(12, 8, &F_T, a, C_MUTE);
+    vtr(228, 6, &F_M, b, C_ACC);
+    cv_blit(0, y);
+}
+static void draw_load(void)
+{
+    char s[32], *p = put_u(s, x_load);
+    p = put(p, "%  "); p = put_u(p, x_max); put(p, " VOICES");
+    row(134, "CPU", s);
 }
 static void draw_global(void)
 {
-    char s[32], *p;
-    lcd_fill(0, 18, 240, 222, C_BLACK);
-    draw_text_box(0, 22, 240, &FONT_S, "GLOBAL", C_AMBER, 1);
-    p = put(s, "K1  MIDI CH  ");
-    if (set.ch) put_u(p, set.ch); else put(p, "OMNI");
-    draw_text_box(20, 70, 200, &FONT_S, s, C_ICE, 0);
-    draw_text_box(20, 98, 200, &FONT_S, set.sync_int ? "K2  SYNC  INTERNAL" : "K2  SYNC  AUTO", C_ICE, 0);
-    draw_text_box(20, 126, 200, &FONT_S, set.click ? "K3  CLICK  ON" : "K3  CLICK  OFF", C_ICE, 0);
-    p = put(s, "CPU "); p = put_u(p, x_load); p = put(p, "%  VOICES "); put_u(p, x_max);
-    draw_text_box(0, 168, 240, &FONT_S, s, C_LILAC, 1);
-    draw_text_box(0, 196, 240, &FONT_S, "firmware v" APP_VER, C_LILAC, 1);
-    draw_text_box(0, 220, 240, &FONT_S, "HOME = DASHBOARD", C_AMBER, 1);
+    char s[16];
+    draw_title("GLOBAL", "HOME TO DRIVE");
+    if (set.ch) put_u(s, set.ch); else put(s, "OMNI");
+    row(44, "K1  MIDI CHANNEL", s);
+    row(74, "K2  SYNC", set.sync_int ? "INTERNAL" : "AUTO");
+    row(104, "K3  CLICK", set.click ? "ON" : "OFF");
+    draw_load();
+    row(164, "FIRMWARE", APP_VER);
 }
 
 static uint32_t idle_ok;
@@ -708,7 +830,8 @@ static void app_main(void)
     set_load();
     midi_ch = set.ch; clock_set_sync(set.sync_int); p_click = set.click;
     apply(&set.now);
-    lcd_fill(0, 0, 240, 240, C_BLACK);
+    theme_init();
+    draw_splash();
     t_boot = fm1_ms;
     for (;;) {
         uint32_t keys, down, up, rel, b, lit = 0, chg = 0, base;
@@ -729,7 +852,7 @@ static void app_main(void)
         if (HIT(BTN_PLAY)) { say(clk_run ? "AUTOPILOT OFF" : "AUTOPILOT ON", 0, 0); clock_toggle(); }
         if (HIT(BTN_ARP)) { p_seed = next_seed(p_seed); say("PHRASE ", p_seed, ""); chg = 1; }
         if (HIT(BTN_SEQ)) { p_mode = (p_mode + 1u) % 3u; ph_seed_used = 0xFFFFFFFFu; say("AUTOPILOT ", 0, 0); put(msg + 10, MODE[p_mode]); chg = 1; }
-        if (HIT(BTN_REC)) { clock_tap(); say("TEMPO ", clk_tempo, " BPM"); chg = 1; }
+        if (HIT(BTN_REC)) { clock_tap(); knob(4); chg = 1; }
         if (HIT(BTN_EDIT)) { page = page == 1u ? 0u : 1u; redraw = 1; }
         if (HIT(BTN_GLO)) { page = page == 2u ? 0u : 2u; redraw = 1; }
         if (HIT(BTN_HOME) && page) { page = 0; redraw = 1; }
@@ -744,15 +867,15 @@ static void app_main(void)
             if ((e = fm1_enc_take(ENC_KNOB2)) != 0) { set.sync_int = e > 0; clock_set_sync(set.sync_int); chg = redraw = 1; }
             if ((e = fm1_enc_take(ENC_KNOB3)) != 0) { set.click = e > 0; p_click = set.click; chg = redraw = 1; }
         } else {
-            if ((e = fm1_enc_take(ENC_KNOB1)) != 0) { p_drive = (uint32_t)clampi((int32_t)p_drive + e * 2, 0, 100); x_drv = p_drive; say("DRIVE ", p_drive, ""); chg = 1; }
-            if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0) { x_gear = (uint32_t)clampi((int32_t)x_gear + e, 1, 6); say("GEAR ", x_gear, ""); chg = 1; }
+            if ((e = fm1_enc_take(ENC_KNOB1)) != 0) { p_drive = (uint32_t)clampi((int32_t)p_drive + e * 2, 0, 100); x_drv = p_drive; knob(1); chg = 1; }
+            if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0) { x_gear = (uint32_t)clampi((int32_t)x_gear + e, 1, 6); say("GEAR ", x_gear, ""); dial_sig = ~0u; chg = 1; }
             if (cur_patch < NV12) {
-                if ((e = fm1_enc_take(ENC_KNOB2)) != 0) { x_thr = (uint32_t)clampi((int32_t)x_thr + e * 4, 0, 100); say("THROTTLE ", x_thr, ""); chg = 1; }
-                if ((e = fm1_enc_take(ENC_KNOB3)) != 0) { x_morph = (uint32_t)clampi((int32_t)x_morph + e * 2, 0, 100); say("MORPH ", x_morph, ""); chg = 1; }
+                if ((e = fm1_enc_take(ENC_KNOB2)) != 0) { x_thr = (uint32_t)clampi((int32_t)x_thr + e * 4, 0, 100); knob(2); chg = 1; }
+                if ((e = fm1_enc_take(ENC_KNOB3)) != 0) { x_morph = (uint32_t)clampi((int32_t)x_morph + e * 2, 0, 100); knob(3); chg = 1; }
             }
-            if ((e = fm1_enc_take(ENC_KNOB2)) != 0) { p_accel = (uint32_t)clampi((int32_t)p_accel + e * (p_accel < 1000u ? 50 : 200), 200, 6000); say("ACCEL ", p_accel, " ms"); chg = 1; }
-            if ((e = fm1_enc_take(ENC_KNOB3)) != 0) { p_depth = (uint32_t)clampi((int32_t)p_depth + e, 0, 24); say("IDLE -", p_depth, " st"); chg = 1; }
-            if ((e = fm1_enc_take(ENC_KNOB4)) != 0) { clk_tempo = (uint32_t)clampi((int32_t)clk_tempo + e, 40, 240); say("TEMPO ", clk_tempo, " BPM"); chg = 1; }
+            if ((e = fm1_enc_take(ENC_KNOB2)) != 0) { p_accel = (uint32_t)clampi((int32_t)p_accel + e * (p_accel < 1000u ? 50 : 200), 200, 6000); knob(2); chg = 1; }
+            if ((e = fm1_enc_take(ENC_KNOB3)) != 0) { p_depth = (uint32_t)clampi((int32_t)p_depth + e, 0, 24); knob(3); chg = 1; }
+            if ((e = fm1_enc_take(ENC_KNOB4)) != 0) { clk_tempo = (uint32_t)clampi((int32_t)clk_tempo + e, 40, 240); knob(4); chg = 1; }
         }
         e = fm1_enc_take(ENC_SELECT);
         if (page == 1u) {
@@ -762,12 +885,7 @@ static void app_main(void)
         }
         {                                       /* GLOBAL: the load, four times a second */
             static uint32_t t;
-            if (page == 2u && fm1_ms - t > 250u) {
-                char s[32], *q = put(s, "CPU ");
-                t = fm1_ms;
-                q = put_u(q, x_load); q = put(q, "%  VOICES "); put_u(q, x_max);
-                draw_text_box(0, 168, 240, &FONT_S, s, C_LILAC, 1);
-            }
+            if (page == 2u && fm1_ms - t > 250u) { t = fm1_ms; draw_load(); }
         }
         if (chg) { dirty = 1; t_change = fm1_ms; }
         midi_poll(0);
@@ -786,16 +904,17 @@ static void app_main(void)
         }
 
         idle_ok = 1;
+        if (fm1_ms - t_boot >= 1100u) {         /* (the name stays a second) */
         if (redraw & 1u) {
-            lcd_fill(0, 0, 240, 240, C_BLACK);
-            draw_top();
             if (page == 1u) draw_garage();
             else if (page == 2u) draw_global();
             rpm_drawn = -1; name_seen = ~0u; bottom_dirty = 1;
-        } else if (redraw & 2u) draw_top();
+        } else if (redraw & 2u && page == 0u) bottom_dirty = 1;
         redraw = 0;
-        if (page == 0u) {
-            if (cur_patch != name_seen) { name_seen = cur_patch; draw_name(); }
+        }
+        if (page == 0u && fm1_ms - t_boot >= 1100u) {
+            if (cur_patch != name_seen) { name_seen = cur_patch; draw_name(); bottom_dirty = 1; dial_sig = ~0u; }
+            if (knob_hot && fm1_ms - knob_t > 900u) { knob_hot = 0; bottom_dirty = 1; }
             if (msg_on && fm1_ms - msg_t > 1800u) { msg_on = 0; bottom_dirty = 1; }
             if ((clock_bpm10() + 5u) / 10u + (uint32_t)clk_ext() * 1000u != bpm_seen) { bpm_seen = (clock_bpm10() + 5u) / 10u + (uint32_t)clk_ext() * 1000u; bottom_dirty = 1; }
             if (bottom_dirty) { bottom_dirty = 0; draw_bottom(); }
@@ -803,17 +922,17 @@ static void app_main(void)
                 int32_t tg = m_level * 300 >> 15;
                 uint32_t sig;
                 t_dial = fm1_ms;
-                if (fm1_ms - t_boot < 700u) tg = 1024;                    /* the ignition check: a full sweep */
+                if (fm1_ms - t_boot < 1700u) tg = 1024;                    /* the ignition check: a full sweep */
                 else if (cur_patch < NV12) tg = clampi(tg + (m_on ? 90 : 0) + (int32_t)x_thr * 82 / 10, 0, 1024);
                 else if (m_on) {
                     int32_t r = (int32_t)(pitch_q16(m_semis) >> 6);       /* Q10 */
                     int32_t nn = clampi((int32_t)m_note - 24, 0, 60) * 1024 / 60;
                     tg = clampi((clampi(r, 0, 4096) * (307 + (nn * 410 >> 10)) >> 10) + tg, 0, 1024);
                 }
-                needle += (tg - needle) * 3 >> 3;
-                if (tg - needle < 3 && needle - tg < 3) needle = tg;
+                needle += (tg - needle) * 3 / 8;
+                if (tg - needle < 4 && needle - tg < 4) needle = tg;
                 sig = m_on << 8 | (m_on ? (patch_mono(cur_patch) ? m_note : m_last) : 0u) | (clk_run ? 1u + (clk_tick / 24u) % 4u : 0u) << 9;
-                if (needle / 6 != rpm_drawn || sig != dial_sig) { rpm_drawn = needle / 6; dial_sig = sig; draw_dial(needle); }
+                if (needle / 3 != rpm_drawn || sig != dial_sig || needle > 985) { rpm_drawn = needle / 3; dial_sig = sig; draw_dial(needle); }
             }
         }
         idle_ok = 0;
