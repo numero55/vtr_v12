@@ -1,0 +1,31 @@
+# Builds vittoria.fwsc for the FM-1 and tests it.
+name: firmware
+on:
+  workflow_dispatch:
+  push:
+    branches: ['vittoria-v12-os']
+permissions:
+  contents: read
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.x' }
+      - run: python3 -m pip install Pillow
+      - name: JieLi toolchain
+        run: sh tools/get_toolchain.sh
+      - name: JieLi AC79 SDK (three files of it go in the package)
+        run: |
+          for i in 1 2 3; do
+            git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git ~/fw-AC79_AIoT_SDK && break
+            rm -rf ~/fw-AC79_AIoT_SDK; sleep 20
+          done
+          test -d ~/fw-AC79_AIoT_SDK
+      - name: Build
+        run: sh build.sh --release 0.1 && cp build/vittoria-0.1.fwsc build/vittoria.fwsc
+      - name: Tests
+        run: sh tests/run_tests.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: vittoria-fwsc, path: build/vittoria-0.1.fwsc, if-no-files-found: error }

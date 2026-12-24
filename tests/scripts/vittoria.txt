@@ -1,0 +1,24 @@
+1000 keys 0x4880
+1500 shot
+1900 keys 0
+2000 enc 1 1
+2050 enc 3 12
+2300 shot
+3000 btn 3
+3400 shot
+4000 btn 6
+4200 btn 9
+4900 btn 6
+5100 shot
+5300 btn 6
+5400 btn 7
+5700 shot
+5900 btn 8
+6000 btn 12
+8500 shot
+9000 btn 12
+9200 enc 6 -1
+9700 keys 0x80
+10400 shot
+10500 keys 0
+14000 end
