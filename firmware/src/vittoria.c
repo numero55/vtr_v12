@@ -8,8 +8,9 @@
  *   CHOP          KNOB 2 CUT (shorter chops), KNOB 3 PITCH; white keys chops, black keys backwards and stutter
  *   KNOB 2        THROTTLE (V12), ACCEL: IGNITION's run-up in ms (the FM three)
  *   KNOB 3        MORPH combustion > harmonic > choir (V12), IDLE: where the run-up starts (the FM three)
- *   PLAY          AUTOPILOT on / off           ARP      a new phrase
- *   SEQ           AUTOPILOT: HOLD / VARY / REF REC      tap tempo
+ *   SEQ           PATTERN: your own sequence (pattern_ui.h has its keys); PLAY then plays that
+ *   ARP           back to AUTOPILOT, then a new phrase          LFO      AUTOPILOT: HOLD / VARY / REF
+ *   PLAY          on / off                     REC      tap tempo
  *   EDIT          GARAGE (8 setups): SELECT picks, SEL recalls, SAVE stores
  *   GLO           GLOBAL: KNOB 1 MIDI channel, KNOB 2 sync, KNOB 3 click         HOME     the dashboard
  *
@@ -261,6 +262,7 @@ static void tq_put(uint32_t ofs, uint32_t what, uint32_t note)
 {
     if (tq_n < TQ) { tq[tq_n].ofs = (uint16_t)ofs; tq[tq_n].what = (uint8_t)what; tq[tq_n++].note = (uint8_t)note; }
 }
+#include "pattern.h"
 static void app_tick(uint32_t tick, uint32_t ofs)
 {
     static const uint8_t REF[16] = {3, 7, 10, 9, 5, 7, 9, 7, 1, 5, 8, 10, 9, 7, 6, 5}, WK[7] = {0, 2, 4, 5, 7, 9, 11};
@@ -268,7 +270,9 @@ static void app_tick(uint32_t tick, uint32_t ofs)
     int32_t n = 0;
     if (tick == 0u) { ph_vari = 0; ph_seed_used = 0xFFFFFFFFu; ph_off_in = 0; }
     if (ph_off_in && --ph_off_in == 0u) { tq_put(ofs, Q_OFF, ph_note); ph_note = 255; }
-    if (tick % 24u == 0u && p_click) tq_put(ofs, tick % 96u ? 10u : 11u, 0);
+    pat_release(ofs);
+    if (tick % 24u == 0u && (p_click || p_rec)) tq_put(ofs, tick % 96u ? 10u : 11u, 0);
+    if (p_src) { pat_tick(tick, ofs); return; }
     if (tick % 12u) return;
     if (st == 0u && tick && p_mode == 1u) { ph_vari++; ph_seed_used = 0xFFFFFFFFu; }
     if (ph_seed_used != p_seed) { ph_seed_used = p_seed; build_phrase(ph_seed_used, p_mode == 1u ? ph_vari : 0u); }
@@ -392,6 +396,9 @@ static void fx_block(int32_t *l, int32_t *r)    /* mono in l, stereo out; Q12 */
 
 static void do_cmd(uint32_t c, uint32_t a, uint32_t b)
 {
+#ifdef NOTE_TRACE
+    NOTE_TRACE(c, a);                           /* (tests/pattern_test.c) */
+#endif
     if (c == Q_ON) { if (v_x) x_on(a & 127u, b); else v_on(a & 127u, b); }
     else if (c == Q_OFF) { if (v_x) x_off(a & 127u); else v_off(a & 127u); }
     else if (c == Q_PANIC) { v_silence(); x_silence(); fx_clear = EN; x_wipe = XEN; }
@@ -408,6 +415,7 @@ static void app_audio(int32_t *out, uint32_t n)
     tq_n = 0;
     clock_audio(n);
     if (was_run && !clk_run && ph_note != 255u) { do_cmd(Q_OFF, ph_note, 0); ph_note = 255; ph_off_in = 0; }
+    if (was_run && !clk_run) for (i = 0; i < PA; i++) if (pa[i].left) { pa[i].left = 0; do_cmd(Q_OFF, pa[i].note, 0); }
     was_run = clk_run;
     if (q_lost) { q_lost = 0; v_silence(); x_silence(); }
     m_note = v_x ? 255u : m_note;
@@ -495,7 +503,8 @@ static const char *patch_name(uint32_t n) { return IS_X(n) ? V12_PATCH[XI(n)].na
 static uint32_t patch_bank(uint32_t n) { return IS_X(n) ? V12_PATCH[XI(n)].bank : 6u; }
 static int32_t patch_key0(uint32_t n) { return 53 + (IS_X(n) ? 12 * V12_PATCH[XI(n)].oct : V_PATCH[n - NV12].mono ? -12 : 0); }
 static uint32_t patch_mono(uint32_t n) { return !IS_X(n) && V_PATCH[n - NV12].mono; }
-static void set_patch(uint32_t n) { cur_patch = n % NPATCH; push(Q_PATCH, cur_patch, 0); }
+static void set_key0(void) { p_key0 = patch_key0(cur_patch) + (IS_CHOP(cur_patch) ? 12 * p_oct : 0); }   /* (CHOP takes the octave back out) */
+static void set_patch(uint32_t n) { cur_patch = n % NPATCH; set_key0(); push(Q_PATCH, cur_patch, 0); }
 static int quiet(void) { return !m_on && q_r == q_w; }
 #include "kit_mirror.h"
 #define BACKUP_STOP() (push(Q_PANIC, 0, 0), clock_stop())
@@ -504,6 +513,7 @@ static int quiet(void) { return !m_on && q_r == q_w; }
 /* what survives a power-off */
 #define SET_VER 2u
 #define NGAR 8u
+/* mode: bits 0-1 AUTOPILOT's, bit 2 PLAY plays a pattern, bits 4-6 which (0.3 reads such a mode as HOLD) */
 typedef struct { uint16_t accel; uint8_t used, patch, drive, depth, mode, tempo; int8_t oct; uint8_t thr, morph, gear; uint32_t seed; } setup_t;
 static struct { uint8_t ver, ch, sync_int, click; setup_t now, gar[NGAR]; } set;
 static int32_t clampi(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -516,14 +526,14 @@ static void setup_check(setup_t *g)
     if (g->morph > 100u) g->morph = 50;
     if (g->gear < 1u || g->gear > 6u) g->gear = 1;
     if (g->accel < 200u || g->accel > 6000u) g->accel = 1050;
-    if (g->mode > 2u) g->mode = 0;
+    if ((g->mode & 3u) == 3u || g->mode & 0x88u) g->mode = 0;
     if (g->tempo < 40u || g->tempo > 240u) g->tempo = 130;
     if (g->oct < -2 || g->oct > 2) g->oct = 0;
     if (!g->seed || g->seed > 999999u) g->seed = 126;
 }
 static void apply(const setup_t *g)
 {
-    p_drive = g->drive; p_accel = g->accel; p_depth = g->depth; p_mode = g->mode; p_seed = g->seed; p_oct = g->oct;
+    p_drive = g->drive; p_accel = g->accel; p_depth = g->depth; p_mode = g->mode & 3u; p_src = g->mode >> 2 & 1u; p_pat = g->mode >> 4 & 7u; p_seed = g->seed; p_oct = g->oct;
     clk_tempo = g->tempo;
     x_drv = g->drive; x_thr = g->thr; x_morph = g->morph; x_gear = g->gear;
     set_patch(g->patch);
@@ -531,7 +541,7 @@ static void apply(const setup_t *g)
 static void capture(setup_t *g)
 {
     g->used = 1; g->patch = (uint8_t)cur_patch; g->drive = (uint8_t)p_drive; g->accel = (uint16_t)p_accel; g->depth = (uint8_t)p_depth;
-    g->mode = (uint8_t)p_mode; g->seed = p_seed; g->oct = (int8_t)p_oct; g->tempo = (uint8_t)clk_tempo;
+    g->mode = (uint8_t)(p_mode | p_src << 2 | p_pat << 4); g->seed = p_seed; g->oct = (int8_t)p_oct; g->tempo = (uint8_t)clk_tempo;
     g->thr = (uint8_t)x_thr; g->morph = (uint8_t)x_morph; g->gear = (uint8_t)x_gear;
 }
 static void set_load(void)
@@ -757,6 +767,7 @@ static void draw_splash(void)
         cv_blit(0, i);
     }
 }
+#include "pattern_ui.h"
 static uint32_t gar_i;
 static void draw_title(const char *a, const char *b)
 {
@@ -830,11 +841,12 @@ static uint32_t next_seed(uint32_t s)
 
 static void app_main(void)
 {
-    uint32_t prev = 0, k, t_change = 0, dirty = 0, page = 0, redraw = 1, t_dial = 0, t_boot, name_seen = ~0u, bpm_seen = 0, store = 0;
+    uint32_t prev = 0, k, t_change = 0, dirty = 0, page = 0, redraw = 1, t_dial = 0, t_boot, name_seen = ~0u, bpm_seen = 0, store = 0, pstore = 0;
     int32_t needle = 0, rpm_drawn = -1, e;
     uint32_t dial_sig = ~0u;
     uint8_t heldk[27] = {0};
     set_load();
+    pt_load();
     midi_ch = set.ch; clock_set_sync(set.sync_int); p_click = set.click;
     apply(&set.now);
     theme_init();
@@ -846,30 +858,47 @@ static void app_main(void)
         if (backup_poll()) { platform_poll(); continue; }
         platform_poll();
         clock_poll();
+        pt_rec_poll();
+        set_key0();
         base = (uint32_t)(patch_key0(cur_patch) + 12 * p_oct);
         keys = fm1_in.notes; down = keys & ~prev; up = prev & ~keys; prev = keys;
         for (k = 0; k < 27u; k++) {
-            if (down >> k & 1u) { heldk[k] = (uint8_t)(base + k); key_note(1, heldk[k], 100); }
-            if (up >> k & 1u) key_note(0, heldk[k], 0);
+            if (down >> k & 1u) { heldk[k] = (uint8_t)(base + k); key_note(1, heldk[k], 100); if (page == 3u) pt_key(1, k, heldk[k]); }
+            if (up >> k & 1u) { key_note(0, heldk[k], 0); if (page == 3u) pt_key(0, k, heldk[k]); }
         }
         b = fm1_input_edges(&rel);
 #define HIT(x) (b & (1u << (x)))
-        if (HIT(BTN_OCT_DOWN) && p_oct > -2) { p_oct--; chg = 1; redraw |= 2u; }
-        if (HIT(BTN_OCT_UP) && p_oct < 2) { p_oct++; chg = 1; redraw |= 2u; }
-        if (HIT(BTN_PLAY)) { say(clk_run ? "AUTOPILOT OFF" : "AUTOPILOT ON", 0, 0); clock_toggle(); }
-        if (HIT(BTN_ARP)) { p_seed = next_seed(p_seed); say("PHRASE ", p_seed, ""); chg = 1; }
-        if (HIT(BTN_SEQ)) { p_mode = (p_mode + 1u) % 3u; ph_seed_used = 0xFFFFFFFFu; say("AUTOPILOT ", 0, 0); put(msg + 10, MODE[p_mode]); chg = 1; }
-        if (HIT(BTN_REC)) { clock_tap(); knob(4); chg = 1; }
+        static const char *const OCT[5] = {"OCTAVE -2", "OCTAVE -1", "OCTAVE 0", "OCTAVE +1", "OCTAVE +2"};
+        uint32_t was_page = page;
+        if (HIT(BTN_OCT_DOWN) && p_oct > -2) { p_oct--; chg = 1; redraw |= 2u; if (page == 3u) say(OCT[p_oct + 2], 0, 0); }
+        if (HIT(BTN_OCT_UP) && p_oct < 2) { p_oct++; chg = 1; redraw |= 2u; if (page == 3u) say(OCT[p_oct + 2], 0, 0); }
+        if (HIT(BTN_PLAY)) {
+            if (p_src) { say("PATTERN ", p_pat + 1u, clk_run ? " OFF" : " ON"); if (!clk_run) p_cin = 0; }
+            else say(clk_run ? "AUTOPILOT OFF" : "AUTOPILOT ON", 0, 0);
+            clock_toggle();
+        }
+        if (page != 3u) {
+            if (HIT(BTN_ARP)) {                 /* from your pattern back to AUTOPILOT; there: a new phrase */
+                if (p_src) { p_src = 0; ph_seed_used = 0xFFFFFFFFu; say("AUTOPILOT", 0, 0); }
+                else { p_seed = next_seed(p_seed); say("PHRASE ", p_seed, ""); }
+                chg = 1;
+            }
+            if (HIT(BTN_LFO)) { p_src = 0; p_mode = (p_mode + 1u) % 3u; ph_seed_used = 0xFFFFFFFFu; say("AUTOPILOT ", 0, 0); put(msg + 10, MODE[p_mode]); chg = 1; }
+            if (HIT(BTN_REC)) { clock_tap(); knob(4); chg = 1; }
+        }
+        if (HIT(BTN_SEQ)) { page = page == 3u ? 0u : 3u; if (page) p_src = 1; chg = redraw = 1; }
         if (HIT(BTN_EDIT)) { page = page == 1u ? 0u : 1u; redraw = 1; }
         if (HIT(BTN_GLO)) { page = page == 2u ? 0u : 2u; redraw = 1; }
         if (HIT(BTN_HOME) && page) { page = 0; redraw = 1; }
-        if ((e = fm1_enc_take(ENC_PRESETS)) != 0) { set_patch((cur_patch + (e > 0 ? 1u : NPATCH - 1u)) % NPATCH); say_bank(); chg = 1; }
+        if (was_page != page) { if (p_rec) pt_rec_end(); pt_n = pt_held = 0; if (page == 3u) { pt_fit(); msg_on = 0; } }
+        if ((e = fm1_enc_take(ENC_PRESETS)) != 0) { set_patch((cur_patch + (e > 0 ? 1u : NPATCH - 1u)) % NPATCH); if (page == 3u) { say(patch_name(cur_patch), 0, 0); pt_draw |= PD_INFO; } else say_bank(); chg = 1; }
         if (HIT(BTN_SEL) && page == 0u) {       /* the next bank */
             uint32_t was = patch_bank(cur_patch), n = cur_patch;
             do n = (n + 1u) % NPATCH; while (patch_bank(n) == was);
             set_patch(n); say_bank(); chg = 1;
         }
-        if (page == 2u) {
+        if (page == 3u) { if (was_page == 3u) pt_controls(b, &chg, &pstore); }
+        else if (page == 2u) {
             if ((e = fm1_enc_take(ENC_KNOB1)) != 0) { set.ch = (uint8_t)clampi(set.ch + e, 0, 16); midi_ch = set.ch; chg = redraw = 1; }
             if ((e = fm1_enc_take(ENC_KNOB2)) != 0) { set.sync_int = e > 0; clock_set_sync(set.sync_int); chg = redraw = 1; }
             if ((e = fm1_enc_take(ENC_KNOB3)) != 0) { set.click = e > 0; p_click = set.click; chg = redraw = 1; }
@@ -908,7 +937,7 @@ static void app_main(void)
         }
         for (k = 0; k < 27u; k++) fm1_led_key(KEY_LED(k), lit >> k & 1u);
         fm1_led_key(BTN_OCT_DOWN, p_oct < 0); fm1_led_key(BTN_OCT_UP, p_oct > 0);
-        fm1_led_key(BTN_EDIT, page == 1u); fm1_led_key(BTN_GLO, page == 2u);
+        fm1_led_key(BTN_EDIT, page == 1u); fm1_led_key(BTN_GLO, page == 2u); fm1_led_key(BTN_SEQ, page == 3u); fm1_led_key(BTN_REC, p_rec != 0u);
         {
             static uint32_t seen, t;
             if (clk_ui_beat != seen) { seen = clk_ui_beat; t = fm1_ms; }
@@ -920,9 +949,11 @@ static void app_main(void)
         if (redraw & 1u) {
             if (page == 1u) draw_garage();
             else if (page == 2u) draw_global();
+            else if (page == 3u) pt_draw = PD_ALL;
             rpm_drawn = -1; name_seen = ~0u; bottom_dirty = 1;
         } else if (redraw & 2u && page == 0u) bottom_dirty = 1;
         redraw = 0;
+        if (page == 3u) pt_page();
         }
         if (page == 0u && fm1_ms - t_boot >= 1100u) {
             if (cur_patch != name_seen) { name_seen = cur_patch; draw_name(); bottom_dirty = 1; dial_sig = ~0u; }
@@ -950,6 +981,11 @@ static void app_main(void)
         }
         idle_ok = 0;
 
+        if ((pstore || (pt_dirty && !clk_run && fm1_ms - pt_t > (page == 3u ? 15000u : 2000u))) && quiet() && !clk_run && clk_req != 1u) {
+            uint32_t bad = pt_save();
+            if (pstore || bad) say(bad ? "NOT SAVED" : "SAVED", 0, 0);
+            pstore = 0;
+        }
         if ((store || (dirty && !clk_run && fm1_ms - t_change > 2000u)) && quiet() && !clk_run) {   /* only in silence: an erase stops the sound */
             capture(&set.now);
             settings_save(&set, sizeof set);

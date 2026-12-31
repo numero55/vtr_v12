@@ -1,5 +1,11 @@
 # Changes
 
+## 0.4
+PATTERN, a sequencer you write yourself (SEQ): 8 patterns of 1, 2, 4 or 8 bars in 4/4, on a 1/8 or 1/16 grid, up to three
+notes a step, by steps or live on the click (REC); they stay after a power-off, and a GARAGE setup recalls its pattern.
+PLAY plays it. AUTOPILOT: ARP goes back to it, then makes a new phrase; HOLD / VARY / REF moved from SEQ to LFO.
+Tested in the simulator only.
+
 ## 0.3
 CHOP, a new bank of ten: fake records, cut in eight, on the keys (white: the chops; black: backwards, stutter).
 KNOB 2 CUT, KNOB 3 PITCH. Saved setups keep their sounds.

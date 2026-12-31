@@ -12,6 +12,9 @@ cc -O1 $I -include math.h -o "$OUT/stress" tests/stress.c -lm
 run "every sound under stress" "$OUT/stress"
 cc -O1 $I -o "$OUT/chop_test" tests/chop_test.c -lm
 run "CHOP: every key, its chop, its speed, its end" "$OUT/chop_test"
+cc -O1 $I -o "$OUT/pattern_test" tests/pattern_test.c
+run "PATTERN: steps, live recording, timing, saving" sh -c "$OUT/pattern_test > $OUT/pattern.log; rc=\$?; grep -v MIDI $OUT/pattern.log | tail -5; exit \$rc"
+for s in 1 2 3 4 5 6; do run "PATTERN: random controls $s" sh -c "$OUT/pattern_test $s > $OUT/pattern.log; rc=\$?; tail -1 $OUT/pattern.log; exit \$rc"; done
 if [ -f build/vittoria.fwsc ]; then
     cc -O1 -w -o "$OUT/ota_test" tests/ota_test.c
     run "update entry" "$OUT/ota_test" build/vittoria.fwsc

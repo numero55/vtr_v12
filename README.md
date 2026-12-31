@@ -4,7 +4,7 @@ Firmware per M-VAVE FM-1. *Drive your sound.*
 
 ![Il cruscotto](docs/screen.png)
 
-**Stato: 0.3.** La 0.1 si è installata e avviata su un FM-1 vero. La grafica della 0.2 e i CHOP della 0.3 sono provati nel simulatore.
+**Stato: 0.4.** La 0.1 e la 0.2 sono state installate su un FM-1 vero. Il sequencer PATTERN della 0.4 è provato nel simulatore.
 
 ## Cosa contiene
 
@@ -22,13 +22,33 @@ ultimi tre a raffica. KNOB 2 = CUT (tagli più corti), KNOB 3 = PITCH.
 | KNOB 3 | MORPH, combustione > armonico > coro; sui tre suoni FM: IDLE, i giri di partenza |
 | KNOB 4 | tempo |
 | ALGORITHM | GEAR, marcia da 1 a 6 |
-| PLAY | AUTOPILOT acceso o spento |
-| ARP | nuova frase |
-| SEQ | AUTOPILOT: HOLD, VARY, REF |
+| PLAY | acceso o spento: AUTOPILOT, o il tuo PATTERN |
+| ARP | torna ad AUTOPILOT; se c'è già, nuova frase |
+| SEQ | PATTERN, il tuo sequencer (vedi sotto) |
+| LFO | AUTOPILOT: HOLD, VARY, REF |
 | REC | tap tempo |
 | EDIT | GARAGE, 8 configurazioni: SELECT sceglie, SEL carica, SAVE salva |
 | GLO | canale MIDI, sync, click, carico del processore |
 | HOME | torna al cruscotto |
+
+## PATTERN
+
+8 pattern da 1, 2, 4 o 8 battute in 4/4, fino a 3 note per passo. Le note seguono il suono e la sua ottava.
+
+| Comando | Cosa fa |
+| --- | --- |
+| tasti | scrivono il passo: una nota, o fino a 3 tenute insieme; al rilascio si va avanti |
+| SELECT | sposta il cursore |
+| SEL | pausa e avanti |
+| KNOB 1 | LEN, lunghezza della nota |
+| KNOB 2 | GRD, ottavi (8) o sedicesimi (16) |
+| KNOB 3 | BAR, 1, 2, 4 o 8 battute |
+| KNOB 4 | tempo |
+| ALGORITHM | pattern da 1 a 8 |
+| REC | registra dal vivo: una battuta di click, poi suoni; REC di nuovo per finire |
+| SAVE | salva (ferma il suono) |
+| FX due volte | cancella il pattern |
+| SEQ, HOME | torna al cruscotto; il pattern continua |
 
 ## Cosa manca rispetto alla pagina web
 
@@ -37,7 +57,7 @@ Al massimo 6 voci (12 sul web); se il processore rallenta, il firmware ne usa me
 
 ## Compilare
 
-Su GitHub la compilazione parte da sola a ogni modifica del ramo `vittoria-v12-os`. Il pacchetto `vittoria-0.3.fwsc` è
+Su GitHub la compilazione parte da sola a ogni modifica del ramo `firmware-0.4`. Il pacchetto `vittoria-0.4.fwsc` è
 tra gli Artifacts del run, nella scheda Actions.
 In locale: `tools/get_toolchain.sh`, l'AC79 SDK di JieLi, poi `./build.sh`.
 
