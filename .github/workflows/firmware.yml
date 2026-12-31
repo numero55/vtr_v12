@@ -3,9 +3,9 @@ name: firmware
 on:
   workflow_dispatch:
   push:
-    branches: ['vittoria-v12-os']
+    branches: ['firmware-0.3']
 permissions:
-  contents: read
+  contents: write
 jobs:
   firmware:
     runs-on: ubuntu-latest
@@ -29,3 +29,10 @@ jobs:
         run: sh tests/run_tests.sh
       - uses: actions/upload-artifact@v4
         with: { name: vittoria-fwsc, path: build/vittoria-0.3.fwsc, if-no-files-found: error }
+      - name: Save the package in this branch
+        run: |
+          mkdir -p dist && cp build/vittoria-0.3.fwsc dist/
+          (cd dist && sha256sum vittoria-0.3.fwsc > SHA256SUMS)
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f dist && git commit -m 'Firmware 0.3: compiled package' && git push origin HEAD:firmware-0.3
