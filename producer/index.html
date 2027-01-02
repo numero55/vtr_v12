@@ -13,7 +13,7 @@
 @media(max-width:820px){#rack{grid-template-columns:minmax(0,1fr)}#rack section{min-width:0}#ports{max-width:180px}}
 #studio{border-color:#44502f;background:linear-gradient(135deg,#1b2222,#121519)}.source{margin:6px 0}.source b{width:116px;font-size:14px}.source select{width:260px;max-width:100%}.source meter{flex:1;min-width:82px;height:20px}#studio input{accent-color:#cfff49;vertical-align:middle;padding:0;width:auto}#record{color:#ff9585;border-color:#a34d46}#record.hot{background:#f56b62;color:black;opacity:1}#phase{color:#d0ff43;font:700 15px monospace}#scope{height:60px}#needle{position:absolute;top:0;bottom:0;width:2px;background:white}#info{flex:1;min-width:170px}#studio label{white-space:nowrap}
 </style>
-<main><header><b class=logo><i>◢◢</i> VITTORIA</b><small>V12 / PRODUCER &nbsp; 3.6</small><button id=connect class=push>Collega MIDI</button><select id=ports aria-label="Uscita MIDI"><option value="">Orchid · scegli porta</option></select><button id=test disabled>Prova nota</button><button id="low" disabled>Prova basso</button></header>
+<main><header><b class=logo><i>◢◢</i> VITTORIA</b><small>V12 / PRODUCER &nbsp; 3.7</small><button id=connect class=push>Collega MIDI</button><select id=ports aria-label="Uscita MIDI"><option value="">Orchid · scegli porta</option></select><button id=test disabled>Prova nota</button><button id="low" disabled>Prova basso</button></header>
 <h1>ORCHID <i>× FM-1</i></h1><section id=studio>
 <div class=row><h2 style="margin:0"><i>V12</i> &nbsp;AUDIO LOOP</h2><small>04 BATTUTE &nbsp; / &nbsp; STEREO</small>
 <button class=push id=audio>Attiva audio USB</button><button id=closeAudio>Chiudi ingressi</button></div>
@@ -28,6 +28,7 @@
 <div class=row><strong id=phase>FERMO</strong><small id=info role=status>Seleziona l’ingresso audio fisico di Orchid. Il MIDI da solo non contiene il suono.</small></div>
 <div class=row style="margin-top:10px"><label>Accompagnamento <select id=back><option value=off>Solo loop + live</option><option value=beat>Loop + batteria Mac</option><option value=all>Loop + sequencer</option></select></label>
 <label title="Se il loop suona in ritardo sulla batteria aumenta il valore">Anticipa loop <input type=range id=align min=-100 max=150 step=1 value=0 disabled> <output id=alignV>0 ms</output></label>
+<label>Audio <select id=speed><option value=0>Stabile</option><option value=1>Veloce</option></select></label>
 <label>Batteria <select id=kit><option value=orchid>Da Orchid (MIDI 4)</option><option value=mac>Dal Mac</option></select></label>
 <small>Durante REC senti solo il click e gli ingressi monitorati.</small></div>
 </section>
@@ -71,6 +72,7 @@
 const $=id=>document.getElementById(id),msg=t=>$('status').textContent=t;
 const names=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],chords=names.flatMap(n=>[n,n+'m',n+'7',n+'m7',n+'maj7']);
 const labels=['Accordi','Melodia','Basso','Kick','Clap','Hi-hat'],colors=['#cfff49','#bd9bff','#60daca','#ff886d','#ffc979','#86baff'],channels=[0,2,1,9,9,9];
+let master,fast=false;try{fast=localStorage.getItem('v12fast')==='1'}catch{}
 let p,old,events,access,out,ctx,bus,noise,timer,frame,running=false,start,idx,click=false,testing=false;
 const copy=x=>({...x,ch:[...x.ch],mute:[...x.mute],dr:x.dr.map(r=>r.slice()),samples:x.samples.slice()}),range=n=>Array.from({length:n},(_,i)=>i);
 function initial(){return {kit:'orchid',tape:null,back:'off',silent:false,route:'mac',samples:[null,null,null],dur:920,drive:32,punch:46,bpm:130,ch:['Am','F','G','Em'],seed:17,tone:0,busy:1,mute:Array(6).fill(false),prompt:'Trap cupa, campane e basso profondo a 130 BPM',dr:[]}}
@@ -118,8 +120,12 @@ $('tone').onchange=e=>edit(()=>p.tone=e.target.selectedIndex);
 $('reset').onclick=()=>edit(()=>p=drums({...initial(),tape:p.tape,back:p.back,silent:p.silent}));
 $('vary').onclick=()=>edit(()=>{p.seed=Math.floor(Math.random()*1e8);drums(p)});
 function initAudio(){
-if(!ctx){ctx=new AudioContext({latencyHint:'interactive'});noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);let ar=noise.getChannelData(0);for(let i=0;i<ar.length;i++)ar[i]=Math.random()*2-1}
-ctx.resume();if(bus)return;bus=ctx.createGain();bus.gain.value=.55;bus.connect(ctx.destination)}
+if(!ctx){ctx=new AudioContext({latencyHint:fast?'interactive':.03});
+// one output stage: unchanged up to 80%, then rounded, so the sum of the sources never clips hard
+let pre=ctx.createGain(),sh=ctx.createWaveShaper(),N=8193,cv=new Float32Array(N);pre.gain.value=.25;
+for(let i=0;i<N;i++){let x=4*(2*i/(N-1)-1),a=Math.abs(x);cv[i]=Math.sign(x)*(a<=.8?a:.8+.19*Math.tanh((a-.8)/.19))}
+sh.curve=cv;pre.connect(sh).connect(ctx.destination);master=pre;noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);let ar=noise.getChannelData(0);for(let i=0;i<ar.length;i++)ar[i]=Math.random()*2-1}
+ctx.resume();if(bus)return;bus=ctx.createGain();bus.gain.value=.55;bus.connect(master)}
 function voice(e,t,d){
 let k=e.k,f=440*2**((e.n-69)/12);
 function layer(type,hz,amp,len,attack=.005,decay=false){
@@ -372,10 +378,15 @@ function makeLoop(raw,sr,bpm,ms){
   out.copyToChannel(a,c)});
  return out}
 function autoAlign(){let inp=sources[0]?.stream.getAudioTracks()[0].getSettings().latency||0;
- return Math.max(0,Math.min(120,Math.round(1000*((ctx.outputLatency||0)+(ctx.baseLatency||0)+inp))))}
+ return Math.max(0,Math.min(120,Math.round(1000*(Math.max(ctx.outputLatency||0,ctx.baseLatency||0)+inp))))}
 let sources=[null,null],takeNode,loopGain,recording=false,arming=false,workletReady,rafMeter,sessionID=0;
-let held=null;
-const rawAudio={echoCancellation:false,autoGainControl:false,noiseSuppression:false,channelCount:{ideal:2},latency:{ideal:.005}};
+$('speed').value=fast?1:0;
+$('speed').onchange=()=>{let v=$('speed').value;
+ if(p.tape||recording||arming){$('speed').value=fast?1:0;tell('Per cambiare modalità audio salva il progetto e rimuovi il loop.');return}
+ try{localStorage.setItem('v12fast',v)}catch{tell('Chrome non può salvare questa scelta.');return}
+ location.reload()};
+let held=null,hotAt=[0,0];
+const rawAudio={echoCancellation:false,autoGainControl:false,noiseSuppression:false,channelCount:{ideal:2},latency:{ideal:fast?.005:.02}};
 const heldId=()=>held?(held.getAudioTracks()[0].getSettings().deviceId||'live'):null;
 function dropHeld(){held?.getTracks().forEach(t=>t.stop());held=null}
 const tell=t=>$('info').textContent=t, controls=k=>$(k);
@@ -421,13 +432,15 @@ function levels(){
  for(let i=0;i<2;i++){let s=sources[i];if(!s)continue;
  s.an.getFloatTimeDomainData(s.samples);let pk=0;
  for(let x of s.samples)pk=Math.max(pk,Math.abs(x));
- $('meter'+i).value=Math.max(0,1+20*Math.log10(pk+.00001)/60)}
+ $('meter'+i).value=Math.max(0,1+20*Math.log10(pk+.00001)/60);
+ let now=performance.now();if(pk>.985)hotAt[i]=now;
+ $('hot'+i).hidden=!hotAt[i]||now-hotAt[i]>2500}
  rafMeter=requestAnimationFrame(levels)}
 function monitor(i){
  let s=sources[i];if(s)s.mon.gain.setTargetAtTime($('mon'+i).checked?+$('vol'+i).value/100:0,ctx.currentTime,.008)}
 for(let i=0;i<2;i++){
  let div=document.createElement('div');div.className='row source';
- div.innerHTML='<b>'+(i?'AUX · FM-1':'REC · Orchid')+'</b><select disabled aria-label="Ingresso '+(i+1)+'" id=input'+i+'><option value="">Nessun ingresso</option></select><meter id=meter'+i+' min=0 max=1 low=.05 high=.94 optimum=.7 value=0></meter><label><input type=checkbox disabled id=mon'+i+'> Monitor</label><label>Livello <input type=range min=0 max=100 value=45 id=vol'+i+'></label>';
+ div.innerHTML='<b>'+(i?'AUX · FM-1':'REC · Orchid')+'</b><select disabled aria-label="Ingresso '+(i+1)+'" id=input'+i+'><option value="">Nessun ingresso</option></select><meter id=meter'+i+' min=0 max=1 low=.05 high=.94 optimum=.7 value=0></meter><b id=hot'+i+' hidden style="color:#ff7b6b;width:auto;font-size:12px">TROPPO FORTE</b><label><input type=checkbox disabled id=mon'+i+'> Monitor</label><label>Livello <input type=range min=0 max=100 value=45 id=vol'+i+'></label>';
  $('ins').append(div);$('vol'+i).oninput=$('mon'+i).onchange=()=>monitor(i);
  $('input'+i).onchange=async()=>{
   let sel=$('input'+i),id=sel.value,token=sessionID;
@@ -438,7 +451,7 @@ for(let i=0;i<2;i++){
    let stream;if(held&&heldId()===id){stream=held;held=null}else stream=await navigator.mediaDevices.getUserMedia({audio:{...rawAudio,deviceId:{exact:id}}});
    if(token!==sessionID){stream.getTracks().forEach(t=>t.stop());return}
    let src=ctx.createMediaStreamSource(stream),mon=ctx.createGain(),an=ctx.createAnalyser();an.fftSize=2048;
-   mon.gain.value=0;src.connect(mon).connect(ctx.destination);src.connect(an);
+   mon.gain.value=0;src.connect(mon).connect(master);src.connect(an);
    sources[i]={id,src,mon,an,stream,samples:new Float32Array(an.fftSize)};
    stream.getAudioTracks()[0].onended=()=>{if(sources[i]?.stream===stream){stop();release(i);tell('Ingresso perso. Premi Attiva audio USB per aggiornare le porte.')}};
    $('mon'+i).disabled=false;$('record').disabled=!sources[0];dropHeld();
@@ -533,7 +546,7 @@ function swapTape(){
  takeNode=next}
 function setupTape(rec,at){
  if(!rec&&!p.tape)return;
- loopGain=ctx.createGain();loopGain.gain.value=p.silent?0:+$('tlvl').value/100;loopGain.connect(ctx.destination);
+ loopGain=ctx.createGain();loopGain.gain.value=p.silent?0:+$('tlvl').value/100;loopGain.connect(master);
  if(!rec){takeNode=tapeSource(at);return}
  let sr=ctx.sampleRate,n=Math.round(sr*960/p.bpm),stamp=generation,ms=autoAlign(),S=x=>Math.round(x*sr);
  takeNode=new AudioWorkletNode(ctx,'v12-tape',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],processorOptions:{at:Math.round(at*sr),n,pre:S(PRE),post:S(POST),shift:S(ms/1000),head:S(HEAD),tail:S(TAIL)}});
