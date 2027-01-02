@@ -6,6 +6,7 @@
 #include "v12_tables.h"
 #include "chops.h"
 #define XV 6u
+#include "sound_shape.h"
 #define ONE 1048576
 static volatile uint32_t x_thr, x_morph = 50, x_gear = 1, x_drv = 50;   /* 0..100: THROTTLE; MORPH, DRIVE: 50 = as the preset has it; gear 1..6 */
 typedef struct { int32_t c1, c2, lp, bp; } svf_t;
@@ -122,6 +123,7 @@ static void x_on(uint32_t note, uint32_t vel)
         v->c_rev = 0; v->c_stut = 0;
         if (w < 8u) { c = w + 7u * (uint32_t)oc; if (c >= 8u) st += 5; c &= 7u; }
         else { c = w - 8u + 5u * (uint32_t)oc; if (c < 8u) v->c_rev = 1; else { v->c_stut = q / 8u; c = (c - 8u) * 3u & 7u; } }
+        if (x_gear > 1u && !v->c_rev && !v->c_stut) { static const uint8_t RO[7] = {1, 1, 2, 3, 4, 6, 8}; v->c_stut = q / RO[x_gear > 6u ? 6u : x_gear]; }   /* ROLL */
         v->c_from = CHOP[p->wtf].s[c];
         v->c_end = CHOP[p->wtf].n;
         v->c_pos = v->c_rev ? (c < 7u ? CHOP[p->wtf].s[c + 1u] : v->c_end) - 4u : v->c_from;
@@ -145,23 +147,23 @@ static void x_silence(void)
     for (i = 0; i < XV; i++) if (xv[i].on) { xv[i].gate = 0; xv[i].st = xv[i].fst = 4; xv[i].quick = 1; }
 }
 
-typedef struct { int32_t c, h, a, gear, sub, base, fmi, fk, wt, vib, motion, gearst; } xg_t;   /* this block, for all voices */
+typedef struct { int32_t c, h, a, gear, sub, base, fmi, fk, wt, vib, motion, gearst; uint32_t osc, ainc, dk, rk, fdk, sus, fsus; } xg_t;   /* this block, for all voices */
 
 static void x_voice(xv_t *v, const xg_t *g, int32_t *L, int32_t *R, uint32_t vi, int32_t bend)
 {
     const v12_patch_t *p = &V12_PATCH[x_p];
     const v12_eng_t *e = &V12_ENG[p->eng];
     static int32_t buf[CB];
-    int32_t rk = v->quick ? 1010000000 : (int32_t)p->rk, note, n, e0 = v->env, e1, pan, pl, pr, w[12];
+    int32_t rk = v->quick ? 1010000000 : (int32_t)g->rk, note, n, e0 = v->env, e1, pan, pl, pr, w[12];
     uint32_t s, k, inc, dq, i1, i2, q1, q2, gi, doc = g->c > 60, cyc = 0;
     /* envelopes */
-    if (v->st == 1u) { uint32_t x = (uint32_t)v->env + p->ainc; if (x >= 1u << 30) { x = 1u << 30; v->st = 2; } v->env = (int32_t)x; }
-    else if (v->st == 2u) v->env = (int32_t)p->sus + mq30(v->env - (int32_t)p->sus, (int32_t)p->dk);
+    if (v->st == 1u) { uint32_t x = (uint32_t)v->env + g->ainc; if (x >= 1u << 30) { x = 1u << 30; v->st = 2; } v->env = (int32_t)x; }
+    else if (v->st == 2u) v->env = (int32_t)g->sus + mq30(v->env - (int32_t)g->sus, (int32_t)g->dk);
     else if (v->st == 4u) { v->env = mq30(v->env, rk); if (v->env < 322000) { v->on = 0; return; } }
-    if (v->fst == 1u) { uint32_t x = (uint32_t)v->fenv + p->ainc + p->ainc / 2u; if (x >= 1u << 30) { x = 1u << 30; v->fst = 2; } v->fenv = (int32_t)x; }
-    else if (v->fst == 2u) v->fenv = (int32_t)p->fsus + mq30(v->fenv - (int32_t)p->fsus, (int32_t)p->fdk);
+    if (v->fst == 1u) { uint32_t x = (uint32_t)v->fenv + g->ainc + g->ainc / 2u; if (x >= 1u << 30) { x = 1u << 30; v->fst = 2; } v->fenv = (int32_t)x; }
+    else if (v->fst == 2u) v->fenv = (int32_t)g->fsus + mq30(v->fenv - (int32_t)g->fsus, (int32_t)g->fdk);
     else v->fenv = mq30(v->fenv, rk);
-    if (v->st == 2u && !p->sus && v->env < 322000) { v->on = 0; v->gate = 0; return; }   /* (a pluck that has died out) */
+    if (v->st == 2u && !g->sus && v->env < 322000) { v->on = 0; v->gate = 0; return; }   /* (a pluck that has died out) */
     e1 = v->env;
     /* pitch */
     n = (int32_t)v->note << 12;
@@ -187,7 +189,7 @@ static void x_voice(xv_t *v, const xg_t *g, int32_t *L, int32_t *R, uint32_t vi,
         svf_set(&v->cm, note + e->met, 171);
     }
     /* HARMONIC */
-    switch (p->osc) {
+    switch (g->osc) {
     case 0: {
         uint32_t a = v->p0, b = v->p1, c = v->p2;
         for (s = 0; s < CB; s++) {
@@ -492,6 +494,10 @@ static void x_block(int32_t *L, int32_t *R, int32_t bend, int32_t mod)   /* CB f
     g.h = p->harm * (1024 + wh * 3 / 4 + wa * 45 / 100) >> 12;
     g.a = wa + p->space * 18 / 100; if (g.a > 4096) g.a = 4096;
     g.motion = p->motion;
+    g.osc = p->osc != 7u && s_osc && s_osc < NOSC ? s_osc - 1u : p->osc;
+    g.ainc = shape_step(p->ainc, s_atk, 5);
+    g.dk = shape_coef(p->dk, s_dec); g.fdk = shape_coef(p->fdk, s_dec); g.rk = shape_coef(p->rk, s_rel);
+    g.sus = shape_sus(p->sus); g.fsus = shape_sus(p->fsus);
     gl = (int32_t)x_gear - 1; if (gl < 0) gl = 0; if (gl > 5) gl = 5;
     g.gearst = GR[gl];
     g.gear = gl == 1 || p->osc == 7u ? 0 : 1147 * (1638 + p->harm * 6 / 10) >> 12;

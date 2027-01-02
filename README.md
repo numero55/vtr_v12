@@ -4,11 +4,11 @@ Firmware per M-VAVE FM-1. *Drive your sound.*
 
 ![Il cruscotto](docs/screen.png)
 
-**Stato: 0.5.** La 0.1 e la 0.2 sono state installate su un FM-1 vero. Il sequencer PATTERN della 0.4 è provato nel simulatore.
+**Stato: 0.6.** La 0.1 e la 0.2 sono state installate su un FM-1 vero. Il sequencer PATTERN della 0.4 è provato nel simulatore.
 
 ## Cosa contiene
 
-56 suoni: i 43 di VITTORIA V12, Racing Synthesizer (GLO, INDUSTRIAL, COSMIC, ASCENSION, BASS + 808, KEYS) e i tre
+68 suoni, con i dodici FM LAB in fondo alla lista: i 43 di VITTORIA V12, Racing Synthesizer (GLO, INDUSTRIAL, COSMIC, ASCENSION, BASS + 808, KEYS) e i tre
 dell'FM-1 (IGNITION, V12 SUB, ALIENBELLS), con i loro effetti, e i dieci CHOP: finti dischi creati da
 `tools/gen_chops.py`, tagliati in otto. Tasti bianchi: i tagli, poi gli stessi più acuti. Tasti neri: al contrario, e gli
 ultimi tre a raffica. KNOB 2 = CUT (tagli più corti), KNOB 3 = PITCH.
@@ -18,10 +18,14 @@ ultimi tre a raffica. KNOB 2 = CUT (tagli più corti), KNOB 3 = PITCH.
 | PRESETS | cambia suono |
 | SEL | passa al gruppo di suoni successivo |
 | KNOB 1 | DRIVE (50 = come nel preset) |
-| KNOB 2 | THROTTLE; sui tre suoni FM: ACCEL, il tempo di salita di IGNITION |
-| KNOB 3 | MORPH, combustione > armonico > coro; sui tre suoni FM: IDLE, i giri di partenza |
+| KNOB 2 | THROTTLE; IGNITION: ACCEL, il tempo di salita; altri suoni FM: DETUNE |
+| KNOB 3 | MORPH, combustione > armonico > coro; IGNITION: IDLE, i giri di partenza; altri suoni FM: FEEDBACK |
 | KNOB 4 | tempo |
-| ALGORITHM | GEAR, marcia da 1 a 6 |
+| ALGORITHM | GEAR, marcia da 1 a 6; suoni FM: 32 algoritmi; CHOP: ROLL |
+| SELECT | CUTOFF, la frequenza del filtro |
+| FX | FILTER: KNOB 1-4 = cutoff, risonanza, inviluppo, LFO a tempo; SELECT = tipo di filtro |
+| ENV | SHAPE: KNOB 1-4 = attacco, decadimento, sustain, rilascio; SELECT = oscillatore dei suoni V12 |
+| SAVE | apre GARAGE |
 | PLAY | acceso o spento: AUTOPILOT, o il tuo PATTERN |
 | ARP | torna ad AUTOPILOT; se c'è già, nuova frase |
 | SEQ | PATTERN, il tuo sequencer (vedi sotto) |
@@ -29,7 +33,7 @@ ultimi tre a raffica. KNOB 2 = CUT (tagli più corti), KNOB 3 = PITCH.
 | REC | tap tempo |
 | EDIT | GARAGE, 8 configurazioni: SELECT sceglie, SEL carica, SAVE salva |
 | GLO | canale MIDI, sync, click, carico del processore |
-| HOME | torna al cruscotto |
+| HOME | torna al cruscotto; due volte: il suono com'era all'origine |
 
 ## PATTERN
 
@@ -57,7 +61,7 @@ Al massimo 6 voci (12 sul web); se il processore rallenta, il firmware ne usa me
 
 ## Compilare
 
-Su GitHub la compilazione parte da sola a ogni modifica del ramo `firmware-0.5`. Il pacchetto `vittoria-0.5.fwsc` è
+Su GitHub la compilazione parte da sola a ogni modifica del ramo `firmware-0.6`. Il pacchetto `vittoria-0.6.fwsc` è
 tra gli Artifacts del run, nella scheda Actions.
 In locale: `tools/get_toolchain.sh`, l'AC79 SDK di JieLi, poi `./build.sh`.
 

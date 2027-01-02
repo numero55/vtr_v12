@@ -3,7 +3,7 @@ name: firmware
 on:
   workflow_dispatch:
   push:
-    branches: ['firmware-0.5']
+    branches: ['firmware-0.6']
 permissions:
   contents: write
 jobs:
@@ -24,15 +24,15 @@ jobs:
           done
           test -d ~/fw-AC79_AIoT_SDK
       - name: Build
-        run: sh build.sh --release 0.5 && cp build/vittoria-0.5.fwsc build/vittoria.fwsc
+        run: sh build.sh --release 0.6 && cp build/vittoria-0.6.fwsc build/vittoria.fwsc
       - name: Tests
         run: sh tests/run_tests.sh
       - uses: actions/upload-artifact@v4
-        with: { name: vittoria-fwsc, path: build/vittoria-0.5.fwsc, if-no-files-found: error }
+        with: { name: vittoria-fwsc, path: build/vittoria-0.6.fwsc, if-no-files-found: error }
       - name: Save the package in this branch
         run: |
-          mkdir -p dist && cp build/vittoria-0.5.fwsc dist/
-          (cd dist && sha256sum vittoria-0.5.fwsc > SHA256SUMS)
+          mkdir -p dist && cp build/vittoria-0.6.fwsc dist/
+          (cd dist && sha256sum vittoria-0.6.fwsc > SHA256SUMS)
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -f dist && git commit -m 'Firmware 0.5: compiled package' && git push origin HEAD:firmware-0.5
+          git add -f dist && git commit -m 'Firmware 0.6: compiled package' && git push origin HEAD:firmware-0.6

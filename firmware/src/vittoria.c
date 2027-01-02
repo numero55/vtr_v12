@@ -6,12 +6,15 @@
  *   PRESETS       the 43 sounds of VITTORIA V12, then IGNITION / V12 SUB / ALIENBELLS    SEL   the next bank
  *   KNOB 1        DRIVE                        KNOB 4   tempo                    ALGORITHM   GEAR 1..6
  *   CHOP          KNOB 2 CUT (shorter chops), KNOB 3 PITCH; white keys chops, black keys backwards and stutter
- *   KNOB 2        THROTTLE (V12), ACCEL: IGNITION's run-up in ms (the FM three)
- *   KNOB 3        MORPH combustion > harmonic > choir (V12), IDLE: where the run-up starts (the FM three)
+ *   KNOB 2        THROTTLE (V12), ACCEL: IGNITION's run-up in ms, DETUNE (the other FM sounds)
+ *   KNOB 3        MORPH combustion > harmonic > choir (V12), IDLE: where IGNITION's run-up starts, FEEDBACK (the other FM sounds)
  *   SEQ           PATTERN: your own sequence (pattern_ui.h has its keys); PLAY then plays that
  *   ARP           back to AUTOPILOT, then a new phrase          LFO      AUTOPILOT: HOLD / VARY / REF
  *   PLAY          on / off                     REC      tap tempo
- *   EDIT          GARAGE (8 setups): SELECT picks, SEL recalls, SAVE stores
+ *   SELECT        CUTOFF                       FX       KNOB 1-4: the FILTER (cutoff, resonance, envelope, LFO), SELECT its kind
+ *   ENV           KNOB 1-4: the SHAPE (attack, decay, sustain, release), SELECT the oscillator of a V12 sound
+ *   ALGORITHM     FM sounds: 32 routings; V12: GEAR; CHOP: ROLL         HOME HOME   the sound as it was made
+ *   EDIT, SAVE    GARAGE (8 setups): SELECT picks, SEL recalls, SAVE stores
  *   GLO           GLOBAL: KNOB 1 MIDI channel, KNOB 2 sync, KNOB 3 click         HOME     the dashboard
  *
  * Integers only. The audio ISR owns the voices: the main loop talks to it through a ring of commands. */
@@ -33,12 +36,16 @@ static void clock_rt(uint32_t st);
 #include "platform.c"
 #include "vittoria_tables.h"
 #include "v12_tables.h"
+#include "fmlab.h"
 
 /* ---- parameters: the main loop writes, the ISR reads */
-#define NPATCH (NV12 + 3u + NCHOPS)         /* the 43 of VITTORIA V12, the FM-1's own three, CHOP */
-#define IS_X(n) ((n) < NV12 || (n) >= NV12 + 3u)   /* the V12 engine plays it (else FM) */
+#define NP5 (NV12 + 3u + NCHOPS)            /* what 0.5 had: the 43 of VITTORIA V12, the FM-1's own three, CHOP */
+#define NPATCH (NP5 + NFML)                 /* ... then FM LAB, at the end: saved setups keep their numbers */
+#define IS_X(n) ((n) < NV12 || ((n) >= NV12 + 3u && (n) < NP5))   /* the V12 engine plays it (else FM) */
 #define XI(n) ((n) < NV12 ? (n) : (n) - 3u)     /* its place in V12_PATCH */
-#define IS_CHOP(n) ((n) >= NV12 + 3u)
+#define IS_CHOP(n) ((n) >= NV12 + 3u && (n) < NP5)
+#define VI(n) ((n) < NP5 ? (n) - NV12 : (n) - NP5 + 3u)   /* an FM sound's number */
+static const v_patch_t *vp(uint32_t i) { return i < 3u ? &V_PATCH[i] : &FML_PATCH[i - 3u]; }
 static volatile uint32_t p_drive = 50, p_accel = 1050, p_depth = 12, p_mode, p_seed = 126, p_click;
 static volatile int32_t p_oct;
 static volatile uint32_t v_x = 1;                         /* a V12 sound is on (else v_patch, FM) */
@@ -86,7 +93,7 @@ static int32_t amp_of(int32_t lev, uint32_t out)   /* 2^-((99-out + 99-lev)/8), 
 
 static void trigger(voice_t *v, uint32_t note, uint32_t vel, uint32_t repitch)
 {
-    const v_patch_t *p = &V_PATCH[v_patch];
+    const v_patch_t *p = vp(v_patch);
     uint32_t i;
     for (i = 0; i < 6u; i++) {
         opr_t *o = &v->op[i];
@@ -109,7 +116,7 @@ static void v_on(uint32_t note, uint32_t vel)
 {
     uint32_t i, k = 0, best = 0xFFFFFFFFu;
     m_last = note;
-    if (V_PATCH[v_patch].mono) {
+    if (vp(v_patch)->mono) {
         voice_t *v = &vo[0];
         uint32_t legato = nheld && v->on && v->gate, again;
         for (i = 0; i < nheld; i++) if (held[i] != note) { held[k] = held[i]; held_vel[k++] = held_vel[i]; }
@@ -131,7 +138,7 @@ static void v_on(uint32_t note, uint32_t vel)
 static void v_off(uint32_t note)
 {
     uint32_t i, k = 0;
-    if (V_PATCH[v_patch].mono) {
+    if (vp(v_patch)->mono) {
         for (i = 0; i < nheld; i++) if (held[i] != note) { held[k] = held[i]; held_vel[k++] = held_vel[i]; }
         if (k == nheld) return;
         nheld = k;
@@ -174,7 +181,7 @@ static void v_set_patch(uint32_t n)
     nheld = 0; v_since_off = 0xFFFFFFu; d_lp = 0;
     n %= NPATCH;
     v_x = IS_X(n);
-    if (v_x) x_set(XI(n)); else { v_patch = n - NV12; x_silence(); }
+    if (v_x) x_set(XI(n)); else { v_patch = VI(n); x_silence(); }
 }
 static uint32_t x_next = 255;                   /* a patch waiting for the fade-out */
 static int32_t x_fade = 32767;
@@ -252,7 +259,7 @@ static int32_t deg_semis(int32_t d)
     return d < 0 ? AM[d + 7] - 12 : AM[d % 7] + 12 * (d / 7);
 }
 static uint32_t x_p;
-static int32_t base_note(void) { return (v_x && V12_PATCH[x_p].osc == 7u ? 56 : v_x ? 60 + 12 * V12_PATCH[x_p].oct : V_PATCH[v_patch].mono ? 36 : 60) + 12 * p_oct; }
+static int32_t base_note(void) { return (v_x && V12_PATCH[x_p].osc == 7u ? 56 : v_x ? 60 + 12 * V12_PATCH[x_p].oct : vp(v_patch)->mono ? 36 : 60) + 12 * p_oct; }
 
 /* 24 a quarter; what falls due waits for its control block */
 #define TQ 40u
@@ -292,15 +299,23 @@ static void note_on(uint32_t n, uint32_t v) { push(Q_ON, n, v); }
 #define MIDI_PANIC() push(Q_PANIC, 0, 0)
 static void set_patch(uint32_t n);
 #define MIDI_PROGRAM(n) do { if ((n) < NPATCH) set_patch(n); } while (0)
+static void midi_cc(uint32_t n, uint32_t v);
+#define MIDI_CC(n, v) midi_cc(n, v)
 #include "kit_midi.h"
 
 #include "v12.h"
+#include "sound.h"
 
-static void env_step(opr_t *o, const uint8_t *r, const uint8_t *l)
+static int32_t e_sh[4], e_sus = 50;                       /* SHAPE, this block: added to the rates; the sustain */
+static uint32_t rate_sh(uint32_t r, uint32_t i) { int32_t x = (int32_t)r + e_sh[i]; return x < 0 ? 0u : x > 99 ? 99u : (uint32_t)x; }
+static void env_step(opr_t *o, const uint8_t *r, const uint8_t *l, uint32_t car)
 {
     int32_t tg, u;
-    if (o->st == 4u) { tg = (int32_t)l[3] << 16; u = V_ARATE[r[3]]; }
-    else if (o->st < 3u) { tg = (int32_t)l[o->st] << 16; u = V_ARATE[r[o->st]]; }
+    if (o->st == 4u) { tg = (int32_t)l[3] << 16; u = V_ARATE[rate_sh(r[3], 3)]; }
+    else if (o->st < 3u) {
+        tg = (int32_t)l[o->st] << 16; u = V_ARATE[rate_sh(r[o->st], o->st)];
+        if (o->st == 2u && car && e_sus != 50) tg = e_sus < 50 ? tg / 50 * e_sus : tg + ((99 << 16) - tg) / 50 * (e_sus - 50);
+    }
     else return;
     if (tg > o->lev) { u *= 4; if (tg - o->lev > u) { o->lev += u; return; } }
     else if (o->lev - tg > u) { o->lev -= u; return; }
@@ -310,10 +325,17 @@ static void env_step(opr_t *o, const uint8_t *r, const uint8_t *l)
 
 static void voice_block(voice_t *v, int32_t *mix, int32_t bend, int32_t idx)
 {
-    const v_patch_t *p = &V_PATCH[v_patch];
+    const v_patch_t *p = vp(v_patch);
     uint32_t i, s, done = 1, base, a0, a1, a2, a3, a4, a5;
     int32_t semis = 0, fbk = p->fb ? (int32_t)((2u * V_IDX_FULL * 100u / 1312u) >> (7u - p->fb)) : 0, vel;
     opr_t *o = v->op;
+    static const uint16_t NORM[7] = {4096, 4096, 2896, 2365, 2048, 1832, 1672};    /* 1 / sqrt(carriers) */
+    uint32_t own = v_patch < 3u ? 4u : FML_ALG[v_patch - 3u], al = s_alg ? (s_alg - 1u) & 31u : own, car = V_ALG[al].car, nc = 0, no = 0;
+    int32_t norm;
+    fbk += (int32_t)((2u * V_IDX_FULL * 100u / 1312u) * s_fbk / 100u);
+    if (fbk > (int32_t)(2u * V_IDX_FULL * 100u / 1312u)) fbk = (int32_t)(2u * V_IDX_FULL * 100u / 1312u);
+    for (i = 0; i < 6u; i++) { nc += car >> i & 1u; no += V_ALG[own].car >> i & 1u; }
+    norm = al == own ? 4096 : NORM[nc] * 4096 / NORM[no];
     if (v->pst != 3u && v->pst < 5u) {          /* the pitch envelope: ACCEL sets IGNITION's stages 2 and 3 */
         int32_t tg = (int32_t)p->pl[v->pst == 4u ? 3u : v->pst] << 16, u = V_PRATE[p->pr[v->pst == 4u ? 3u : v->pst]];
         if (v_patch == 0u && (v->pst == 1u || v->pst == 2u)) {
@@ -332,19 +354,52 @@ static void voice_block(voice_t *v, int32_t *mix, int32_t bend, int32_t idx)
     base = (uint32_t)(((uint64_t)INC_A4 * base) >> 16);
     vel = 48 + (v->vel * 80 >> 7);              /* 100 -> 110 / 128 */
     for (i = 0; i < 6u; i++) {
+        static const int8_t DR[6] = {3, -5, -7, 6, 9, -4};
         uint64_t inc = ((uint64_t)base * p->op[i].ratio) >> 16;
+        if (s_det) inc = (uint64_t)((int64_t)inc + (int64_t)(inc >> 16) * DR[i] * (int32_t)s_det);
         o[i].inc = inc > 0x7A000000u ? 0x7A000000u : (uint32_t)inc;
-        env_step(&o[i], p->op[i].r, p->op[i].l);
+        env_step(&o[i], p->op[i].r, p->op[i].l, car >> i & 1u);
         o[i].tgt = amp_of(o[i].lev, p->op[i].out);
-        if (i & 1u) o[i].tgt = (o[i].tgt * idx) >> 12;
+        if (!(car >> i & 1u)) o[i].tgt = (o[i].tgt * idx) >> 12;
         else {
             o[i].tgt = (o[i].tgt * vel) >> 7;
+            if (norm != 4096) { o[i].tgt = (int32_t)(((int64_t)o[i].tgt * norm) >> 12); if (o[i].tgt > 65535) o[i].tgt = 65535; }
             if (p->op[i].out && (v->gate || (o[i].st != 5u && o[i].lev > 32768))) done = 0;
         }
     }
-    if (p->mono) v->fade = 32767;
+    if (p->mono && !v->kill) v->fade = 32767;   /* (0.5 kept a killed note alive here: PANIC left it hanging) */
 #define SIN(ph) ((int32_t)V_SIN[(ph) >> 20])
 #define GLIDE(k) o[k].amp += (o[k].tgt - o[k].amp) >> 3
+    if (al != 4u) {                             /* any routing: operator by operator, 6 down to 1 */
+        static int32_t mb[6][CB];
+        const v_alg_t *g = &V_ALG[al];
+        uint32_t live = 0, k, n;
+        for (i = 6; i-- > 0u;) {
+            uint32_t a = o[i].ph, in = o[i].inc, src = 0, sn[6];
+            int32_t *d = mb[i];
+            if (!o[i].amp && !o[i].tgt) { o[i].ph = a + in * CB; continue; }
+            live |= 1u << i;
+            for (k = i + 1u; k < 6u; k++) if (g->m[i] & live & 1u << k) sn[src++] = k;
+            for (s = 0; s < CB; s++) {
+                uint32_t x = a;
+                if (!(s & 3u)) GLIDE(i);
+                for (n = 0; n < src; n++) x += (uint32_t)mb[sn[n]][s] * V_IDX_FULL;
+                if (g->fb == i && fbk) { x += (uint32_t)((v->fb1 + v->fb2) >> 1) * (uint32_t)fbk * 2u; d[s] = (SIN(x) * (o[i].amp >> 3)) >> 12; v->fb2 = v->fb1; v->fb1 = d[s]; }
+                else d[s] = (SIN(x) * (o[i].amp >> 3)) >> 12;
+                a += in;
+            }
+            o[i].ph = a;
+        }
+        for (s = 0; s < CB; s++) {
+            int32_t y = 0;
+            for (i = 0; i < 6u; i++) if (car & live & 1u << i) y += mb[i][s];
+            if (v->kill) { v->fade -= 64; if (v->fade < 0) v->fade = 0; y = (y >> 2) * (v->fade >> 2) >> 11; }
+            mix[s] += y;
+        }
+        for (i = 0, k = 0; i < 6u; i++) if (car >> i & 1u) { if (!v->gate && done && o[i].amp < 8) o[i].amp = 0; k |= (uint32_t)o[i].amp; }
+        if ((v->kill && !v->fade) || (!v->gate && done && !k)) v->on = 0;
+        return;
+    }
     a0 = o[0].ph; a1 = o[1].ph; a2 = o[2].ph; a3 = o[3].ph; a4 = o[4].ph; a5 = o[5].ph;
     for (s = 0; s < CB; s++) {
         int32_t y, m;
@@ -399,7 +454,7 @@ static void do_cmd(uint32_t c, uint32_t a, uint32_t b)
 #ifdef NOTE_TRACE
     NOTE_TRACE(c, a);                           /* (tests/pattern_test.c) */
 #endif
-    if (c == Q_ON) { if (v_x) x_on(a & 127u, b); else v_on(a & 127u, b); }
+    if (c == Q_ON) { flt_trig(); if (v_x) x_on(a & 127u, b); else v_on(a & 127u, b); }
     else if (c == Q_OFF) { if (v_x) x_off(a & 127u); else v_off(a & 127u); }
     else if (c == Q_PANIC) { v_silence(); x_silence(); fx_clear = EN; x_wipe = XEN; }
     else if (c == Q_PATCH) x_next = a;
@@ -434,9 +489,12 @@ static void app_audio(int32_t *out, uint32_t n)
                 if (tq[i].what >= 10u) { ck_left = 265; ck_ph = 0; ck_inc = tq[i].what == 10u ? 155826907u : 233740360u; }
                 else if (x_next == 255u) do_cmd(tq[i].what, tq[i].note, 100);
             }
-        if (x_next != 255u && !x_fade) { v_set_patch(x_next); x_next = 255; fx_clear = EN; }
-        p = &V_PATCH[v_patch];
+        if (x_next != 255u && !x_fade) { v_set_patch(x_next); x_next = 255; fx_clear = EN; flt_wipe(); }
+        p = vp(v_patch);
         idx = V_IDX[d];
+        if (v_patch < 3u) d += 101u * v_patch;  /* (0.5 and before gave all three IGNITION's tone) */
+        for (i = 0; i < 4u; i++) e_sh[i] = 50 - (int32_t)(i == 0u ? s_atk : i == 3u ? s_rel : s_dec);
+        e_sus = (int32_t)s_sus;
         for (s = 0; s < CB; s++) L[s] = 0;
         if (v_since_off < 0xFFFFFFu) v_since_off += CB;
         if (!v_x) for (i = 0; i < NV; i++)
@@ -457,7 +515,7 @@ static void app_audio(int32_t *out, uint32_t n)
             }
             for (s = 0; s < CB; s++) R[s] = L[s];
         } else {
-            for (s = 0; s < CB; s++) L[s] = ((L[s] >> 2) * (int32_t)V_GAIN[d]) >> 13;
+            for (s = 0; s < CB; s++) L[s] = ((L[s] >> 2) * (int32_t)(v_patch < 3u ? V_GAIN[d] : FML_GAIN[v_patch - 3u])) >> 13;
             if (busy) fx_quiet = 0; else if (fx_quiet < FS * 8u) fx_quiet += CB;
             if (!fx_clear && fx_quiet < FS * 8u) fx_block(L, R);
             else for (s = 0; s < CB; s++) R[s] = L[s];
@@ -471,6 +529,7 @@ static void app_audio(int32_t *out, uint32_t n)
             }
             if (!(fx_clear -= 1024u)) h_lp[0] = h_lp[1] = h_lp[2] = h_lp[3] = 0;
         }
+        flt_block(L, R);
         for (s = 0; s < CB; s++) {
             int32_t x, y, c = 0, k;
             if (x_next != 255u) { x_fade -= 100; if (x_fade < 0) x_fade = 0; }
@@ -494,31 +553,51 @@ static void app_audio(int32_t *out, uint32_t n)
     for (i = 0; i < 4u; i++) m_lit[i] = lit[i];
     m_on = on;
     m_level = pk - (pk >> 3);
-    x_guard((fm1_ticks() - t_in) / FM1_TICKS_PER_US);
+    {
+        uint32_t us = (fm1_ticks() - t_in) / FM1_TICKS_PER_US, old = 0xFFFFFFFFu, k = NV;
+        x_guard(us);
+        if (!v_x && us > 4180u) {               /* FM, over 72 %: a voice goes before it crackles, one let go first */
+            for (i = 0; i < NV; i++) if (vo[i].on && !vo[i].kill) {
+                uint32_t g = (vo[i].gate ? 0x40000000u : 0u) + (vo[i].age & 0x3FFFFFFFu);
+                if (g < old) { old = g; k = i; }
+            }
+            if (k < NV) { vo[k].gate = 0; vo[k].kill = 1; }
+        }
+    }
 }
 
 /* ---- main loop */
 static uint32_t cur_patch;
-static const char *patch_name(uint32_t n) { return IS_X(n) ? V12_PATCH[XI(n)].name : V_PATCH[n - NV12].name; }
-static uint32_t patch_bank(uint32_t n) { return IS_X(n) ? V12_PATCH[XI(n)].bank : 6u; }
-static int32_t patch_key0(uint32_t n) { return 53 + (IS_X(n) ? 12 * V12_PATCH[XI(n)].oct : V_PATCH[n - NV12].mono ? -12 : 0); }
-static uint32_t patch_mono(uint32_t n) { return !IS_X(n) && V_PATCH[n - NV12].mono; }
+static const char *patch_name(uint32_t n) { return IS_X(n) ? V12_PATCH[XI(n)].name : vp(VI(n))->name; }
+static uint32_t patch_bank(uint32_t n) { return IS_X(n) ? V12_PATCH[XI(n)].bank : n < NP5 ? 6u : 8u; }
+static const char *bank_name(uint32_t b) { return b < 8u ? V12_BANK[b] : "FM LAB"; }
+static int32_t patch_key0(uint32_t n) { return 53 + (IS_X(n) ? 12 * V12_PATCH[XI(n)].oct : vp(VI(n))->mono ? -12 : 0); }
+static uint32_t patch_mono(uint32_t n) { return !IS_X(n) && vp(VI(n))->mono; }
 static void set_key0(void) { p_key0 = patch_key0(cur_patch) + (IS_CHOP(cur_patch) ? 12 * p_oct : 0); }   /* (CHOP takes the octave back out) */
-static void set_patch(uint32_t n) { cur_patch = n % NPATCH; set_key0(); push(Q_PATCH, cur_patch, 0); }
+static uint32_t alg_keep;                         /* apply(): the setup brings its own */
+static void set_patch(uint32_t n) { if (!alg_keep && cur_patch != n % NPATCH) s_alg = s_osc = s_det = s_fbk = 0; cur_patch = n % NPATCH; set_key0(); push(Q_PATCH, cur_patch, 0); }
 static int quiet(void) { return !m_on && q_r == q_w; }
 #include "kit_mirror.h"
 #define BACKUP_STOP() (push(Q_PANIC, 0, 0), clock_stop())
 #include "kit_backup.h"
 
 /* what survives a power-off */
-#define SET_VER 2u
+#define SET_VER 3u
 #define NGAR 8u
 /* mode: bits 0-1 AUTOPILOT's, bit 2 PLAY plays a pattern, bits 4-6 which (0.3 reads such a mode as HOLD) */
-typedef struct { uint16_t accel; uint8_t used, patch, drive, depth, mode, tempo; int8_t oct; uint8_t thr, morph, gear; uint32_t seed; } setup_t;
+typedef struct { uint16_t accel; uint8_t used, patch, drive, depth, mode, tempo; int8_t oct; uint8_t thr, morph, gear; uint32_t seed; } setup2_t;       /* (0.5) */
+typedef struct { setup2_t o; uint8_t ft, cut, res, env, lfo, atk, dec, sus, rel, alg, osc, det, fbk, spare[3]; } setup_t;
 static struct { uint8_t ver, ch, sync_int, click; setup_t now, gar[NGAR]; } set;
 static int32_t clampi(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
-static void setup_check(setup_t *g)
+static void snd_rest(setup_t *s)                 /* the filter open, the shape the preset's */
 {
+    s->ft = s->res = s->lfo = s->alg = s->osc = s->det = s->fbk = s->spare[0] = s->spare[1] = s->spare[2] = 0; s->cut = 100;
+    s->env = s->atk = s->dec = s->sus = s->rel = 50;
+}
+static void setup_check(setup_t *s)
+{
+    setup2_t *g = &s->o;
+    if (s->ft >= NFT || s->cut > 100u || s->res > 100u || s->env > 100u || s->lfo > 100u || s->atk > 100u || s->dec > 100u || s->sus > 100u || s->rel > 100u || s->alg > 32u || s->osc >= NOSC || s->det > 100u || s->fbk > 100u) snd_rest(s);
     g->patch = (uint8_t)(g->patch % NPATCH);
     if (g->drive > 100u) g->drive = 50;
     if (g->depth > 24u) g->depth = 12;
@@ -531,15 +610,25 @@ static void setup_check(setup_t *g)
     if (g->oct < -2 || g->oct > 2) g->oct = 0;
     if (!g->seed || g->seed > 999999u) g->seed = 126;
 }
-static void apply(const setup_t *g)
+static void snd_apply(const setup_t *s)
 {
+    s_ft = s->ft; s_cut = s->cut; s_res = s->res; s_env = s->env; s_lfo = s->lfo;
+    s_atk = s->atk; s_dec = s->dec; s_sus = s->sus; s_rel = s->rel; s_alg = s->alg; s_osc = s->osc; s_det = s->det; s_fbk = s->fbk;
+}
+static void apply(const setup_t *s)
+{
+    const setup2_t *g = &s->o;
+    snd_apply(s);
     p_drive = g->drive; p_accel = g->accel; p_depth = g->depth; p_mode = g->mode & 3u; p_src = g->mode >> 2 & 1u; p_pat = g->mode >> 4 & 7u; p_seed = g->seed; p_oct = g->oct;
     clk_tempo = g->tempo;
     x_drv = g->drive; x_thr = g->thr; x_morph = g->morph; x_gear = g->gear;
-    set_patch(g->patch);
+    alg_keep = 1; set_patch(g->patch); alg_keep = 0;
 }
-static void capture(setup_t *g)
+static void capture(setup_t *s)
 {
+    setup2_t *g = &s->o;
+    s->ft = (uint8_t)s_ft; s->cut = (uint8_t)s_cut; s->res = (uint8_t)s_res; s->env = (uint8_t)s_env; s->lfo = (uint8_t)s_lfo;
+    s->atk = (uint8_t)s_atk; s->dec = (uint8_t)s_dec; s->sus = (uint8_t)s_sus; s->rel = (uint8_t)s_rel; s->alg = (uint8_t)s_alg; s->osc = (uint8_t)s_osc; s->det = (uint8_t)s_det; s->fbk = (uint8_t)s_fbk;
     g->used = 1; g->patch = (uint8_t)cur_patch; g->drive = (uint8_t)p_drive; g->accel = (uint16_t)p_accel; g->depth = (uint8_t)p_depth;
     g->mode = (uint8_t)(p_mode | p_src << 2 | p_pat << 4); g->seed = p_seed; g->oct = (int8_t)p_oct; g->tempo = (uint8_t)clk_tempo;
     g->thr = (uint8_t)x_thr; g->morph = (uint8_t)x_morph; g->gear = (uint8_t)x_gear;
@@ -549,9 +638,16 @@ static void set_load(void)
     uint32_t i;
     if (settings_load(&set, sizeof set) || set.ver != SET_VER) {
         uint8_t *b = (uint8_t *)&set;
+        static struct { uint8_t ver, ch, sync_int, click; setup2_t now, gar[NGAR]; } old;
         for (i = 0; i < sizeof set; i++) b[i] = 0;
+        set.now.o.drive = 50; set.now.o.depth = 12; set.now.o.morph = 50; set.now.o.gear = 1;
+        if (!settings_load(&old, sizeof old) && old.ver == 2u) {       /* 0.5's settings and GARAGE come along */
+            set.ch = old.ch; set.sync_int = old.sync_int; set.click = old.click; set.now.o = old.now;
+            for (i = 0; i < NGAR; i++) set.gar[i].o = old.gar[i];
+        }
         set.ver = SET_VER;
-        set.now.drive = 50; set.now.depth = 12; set.now.morph = 50; set.now.gear = 1;
+        snd_rest(&set.now);
+        for (i = 0; i < NGAR; i++) snd_rest(&set.gar[i]);
     }
     if (set.ch > 16u) set.ch = 0;
     set.sync_int &= 1u; set.click &= 1u;
@@ -650,6 +746,7 @@ static char *put_note(char *p, uint32_t n)
     return put(p, "-1");
 }
 
+static uint32_t alg_now(void) { uint32_t v = VI(cur_patch); return s_alg ? s_alg : v < 3u ? 5u : FML_ALG[v - 3u] + 1u; }   /* the FM routing, 1..32 */
 static void draw_dial(int32_t rpm)              /* rpm 0..1024 */
 {
     char s[16];
@@ -682,7 +779,7 @@ static void draw_dial(int32_t rpm)              /* rpm 0..1024 */
     if (m_on && m_note < 128u && m_last < 128u) IS_CHOP(cur_patch) ? put(s, "CUT") : put_note(s, patch_mono(cur_patch) ? m_note : m_last); else put(s, "V12");
     vtc(119, 84, &F_NOTE, s, CHROME);
     if (IS_CHOP(cur_patch)) { char *p = put(s, "PITCH "); int32_t d = (int32_t)p_depth - 12; if (d) *p++ = d < 0 ? '-' : '+'; put_u(p, (uint32_t)(d < 0 ? -d : d)); }
-    else if (cur_patch < NV12) { char *p = put(s, "GEAR "); put_u(p, x_gear); } else put(s, "FM");
+    else if (cur_patch < NV12) { char *p = put(s, "GEAR "); put_u(p, x_gear); } else { char *p = put(s, "ALGO "); put_u(p, alg_now()); }
     vtc(120, 121, &F_T, s, C_ACC);
     for (i = 0; i < 4u; i++) {                  /* the beat */
         uint32_t b = (clk_tick ? clk_tick - 1u : 0u) / 24u % 4u;
@@ -699,12 +796,14 @@ static void say(const char *a, uint32_t v, const char *b)
     msg_t = fm1_ms; msg_on = bottom_dirty = 1;
 }
 static void knob(uint32_t k) { knob_hot = k; knob_t = fm1_ms; bottom_dirty = 1; }
+static uint32_t layer;
+static const char *ft_line(void) { static char t[24]; put(put(t, "FILTER  "), FT_NAME[s_ft % NFT]); return t; }
 static void draw_top(void)
 {
     char s[24], *p;
     cv_carbon(240, 18, 0);
     cv_rect(4, 3, 3, 12, C_ACC);
-    vt(12, 3, &F_T, msg_on ? msg : V12_BANK[patch_bank(cur_patch)], msg_on ? C_ACC : RGB(196, 150, 255));
+    vt(12, 3, &F_T, msg_on ? msg : layer == 1u ? ft_line() : layer == 2u ? "SHAPE" : bank_name(patch_bank(cur_patch)), msg_on ? C_ACC : RGB(196, 150, 255));
     if (p_oct) {
         p = put(s, "OCT ");
         *p++ = p_oct < 0 ? '-' : '+'; *p++ = (char)('0' + (p_oct < 0 ? -p_oct : p_oct)); *p = 0;
@@ -719,6 +818,7 @@ static void plate(int32_t x, int32_t y, int32_t w, int32_t h, uint32_t hot)   /*
     cv_rect(x, y + 1, 1, h - 2, lut_cr[20]);
     cv_rect(x + 1, y + 1, w - 2, h - 2, hot ? C_ACC : C_PANEL);
 }
+static uint32_t cell_mid;                        /* the value that counts as 0, in the cells that go both ways */
 static void cell(uint32_t i, const char *name, uint32_t v, uint32_t full)   /* a knob: its name, its value, a bar */
 {
     char s[12];
@@ -726,20 +826,31 @@ static void cell(uint32_t i, const char *name, uint32_t v, uint32_t full)   /* a
     uint32_t hot = knob_hot == i + 1u;
     plate(x, 0, 58, 25, hot);
     vt(x + 5, 6, &F_S, name, hot ? C_BLACK : C_MUTE);
-    if (name[0] == 'P') { char *q = s; if (v != 12u) *q++ = v < 12u ? '-' : '+'; put_u(q, v < 12u ? 12u - v : v - 12u); }   /* PIT: from the middle */
+    if (cell_mid) { char *q = s; if (v != cell_mid) *q++ = v < cell_mid ? '-' : '+'; put_u(q, v < cell_mid ? cell_mid - v : v - cell_mid); }
+    else if (name[0] == 'P') { char *q = s; if (v != 12u) *q++ = v < 12u ? '-' : '+'; put_u(q, v < 12u ? 12u - v : v - 12u); }   /* PIT: from the middle */
     else put_u(s, v);
     vtr(x + 54, 4, &F_T, s, hot ? C_BLACK : C_INK);
     cv_rect(x + 4, 19, 50, 3, hot ? RGB(110, 160, 20) : C_EDGE);
     for (k = 0; k < w; k++) cv_rect(x + 4 + k, 19, 1, 3, hot ? C_BLACK : lut_on[k * 4]);
 }
+/* layer: what KNOB 1-4 are: 0 DRIVE, 1 FILTER (FX), 2 SHAPE (ENV) */
 static void draw_bottom(void)
 {
     uint32_t v12 = cur_patch < NV12, chop = IS_CHOP(cur_patch);
     draw_top();
     cv_carbon(240, 26, 214);
+    if (layer == 1u) {
+        cell(0, "CUT", s_cut, 100); cell(1, "RES", s_res, 100); cell_mid = 50; cell(2, "ENV", s_env, 100); cell_mid = 0; cell(3, "LFO", s_lfo, 100);
+        cv_blit(0, 214); return;
+    }
+    if (layer == 2u) {
+        cell_mid = 50; cell(0, "ATK", s_atk, 100); cell(1, "DEC", s_dec, 100); cell(2, "SUS", s_sus, 100); cell(3, "REL", s_rel, 100); cell_mid = 0;
+        cv_blit(0, 214); return;
+    }
     cell(0, "DRV", p_drive, 100);
     if (v12) { cell(1, "GAS", x_thr, 100); cell(2, "MRP", x_morph, 100); }
     else if (chop) { cell(1, "CUT", x_thr, 100); cell(2, "PIT", p_depth, 24); }
+    else if (cur_patch != NV12) { cell(1, "DET", s_det, 100); cell(2, "FBK", s_fbk, 100); }
     else { cell(1, "ACC", p_accel / 10u, 600); cell(2, "IDL", p_depth, 24); }
     cell(3, clk_ext() ? "SYN" : "BPM", (clock_bpm10() + 5u) / 10u, 240);
     cv_blit(0, 214);
@@ -794,10 +905,10 @@ static void draw_garage(void)
         plate(4, 0, 232, 20, here);
         put_u(s, i + 1u);
         vtc(17, 5, &F_T, s, here ? C_BLACK : C_MUTE);
-        if (g->used) {
+        if (g->o.used) {
             cv_rect(29, 4, 3, 12, here ? C_BLACK : C_VIO);
-            vt(40, 5, &F_T, patch_name(g->patch), here ? C_BLACK : C_INK);
-            p = put_u(s, g->tempo); put(p, " BPM");
+            vt(40, 5, &F_T, patch_name(g->o.patch), here ? C_BLACK : C_INK);
+            p = put_u(s, g->o.tempo); put(p, " BPM");
             vtr(230, 5, &F_T, s, here ? C_BLACK : C_MUTE);
         } else vt(40, 5, &F_T, "FREE", here ? C_BLACK : RGB(92, 80, 124));
         cv_blit(0, 38u + i * 22u);
@@ -829,6 +940,16 @@ static void draw_global(void)
     row(164, "FIRMWARE", APP_VER);
 }
 
+/* MIDI controllers, the usual numbers */
+static volatile uint32_t cc_chg;
+static void midi_cc(uint32_t n, uint32_t v)
+{
+    uint32_t x = v * 100u / 127u, k = n == 74u || n == 71u ? 1u : 0u;
+    if (n == 74u) s_cut = x; else if (n == 71u) s_res = x; else if (n == 73u) s_atk = x; else if (n == 75u) s_dec = x; else if (n == 72u) s_rel = x;
+    else if (n == 76u) s_env = x; else if (n == 77u) s_lfo = x; else if (n == 79u) s_sus = x; else return;
+    if (k && !s_ft) s_ft = FT_LOW24;
+    cc_chg = 1;
+}
 static uint32_t idle_ok;
 static void app_idle(void) { if (idle_ok) midi_poll(1); }
 
@@ -889,7 +1010,18 @@ static void app_main(void)
         if (HIT(BTN_SEQ)) { page = page == 3u ? 0u : 3u; if (page) p_src = 1; chg = redraw = 1; }
         if (HIT(BTN_EDIT)) { page = page == 1u ? 0u : 1u; redraw = 1; }
         if (HIT(BTN_GLO)) { page = page == 2u ? 0u : 2u; redraw = 1; }
+        if (page == 0u) {
+            static uint32_t t_home;
+            if (HIT(BTN_FX)) { layer = layer == 1u ? 0u : 1u; say(layer ? "SELECT: FILTER TYPE" : "DRIVE", 0, 0); }
+            if (HIT(BTN_ENV)) { layer = layer == 2u ? 0u : 2u; say(layer ? cur_patch < NV12 ? "SELECT: OSCILLATOR" : "SHAPE" : "DRIVE", 0, 0); }
+            if (HIT(BTN_HOME)) {                /* back to DRIVE; there, twice: the sound as it was made */
+                if (layer) { layer = 0; say("DRIVE", 0, 0); }
+                else if (t_home && fm1_ms - t_home < 1500u) { setup_t x; snd_rest(&x); snd_apply(&x); x_gear = 1; say("SOUND RESET", 0, 0); dial_sig = ~0u; chg = 1; t_home = 0; }
+                else { t_home = fm1_ms; say("HOME AGAIN: RESET", 0, 0); }
+            }
+        }
         if (HIT(BTN_HOME) && page) { page = 0; redraw = 1; }
+        if (HIT(BTN_SAVE) && was_page == 0u && page == 0u) { page = 1; redraw = 1; }   /* SAVE: to the GARAGE, pick a place, SAVE */
         if (was_page != page) { if (p_rec) pt_rec_end(); pt_n = pt_held = 0; if (page == 3u) { pt_fit(); msg_on = 0; } }
         if ((e = fm1_enc_take(ENC_PRESETS)) != 0) { set_patch((cur_patch + (e > 0 ? 1u : NPATCH - 1u)) % NPATCH); if (page == 3u) { say(patch_name(cur_patch), 0, 0); pt_draw |= PD_INFO; } else say_bank(); chg = 1; }
         if (HIT(BTN_SEL) && page == 0u) {       /* the next bank */
@@ -903,8 +1035,24 @@ static void app_main(void)
             if ((e = fm1_enc_take(ENC_KNOB2)) != 0) { set.sync_int = e > 0; clock_set_sync(set.sync_int); chg = redraw = 1; }
             if ((e = fm1_enc_take(ENC_KNOB3)) != 0) { set.click = e > 0; p_click = set.click; chg = redraw = 1; }
         } else {
+            if (layer && page == 0u) {
+                static volatile uint32_t *const KN[2][4] = {{&s_cut, &s_res, &s_env, &s_lfo}, {&s_atk, &s_dec, &s_sus, &s_rel}};
+                for (k = 0; k < 4u; k++) if ((e = fm1_enc_take(ENC_KNOB1 + k)) != 0) {
+                    volatile uint32_t *v = KN[layer - 1u][k];
+                    *v = (uint32_t)clampi((int32_t)*v + e * 2, 0, 100);
+                    if (layer == 1u && !s_ft) { s_ft = FT_LOW24; say("FILTER  LOW 24", 0, 0); }
+                    knob(k + 1u); chg = 1;
+                }
+            }
             if ((e = fm1_enc_take(ENC_KNOB1)) != 0) { p_drive = (uint32_t)clampi((int32_t)p_drive + e * 2, 0, 100); x_drv = p_drive; knob(1); chg = 1; }
-            if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0) { x_gear = (uint32_t)clampi((int32_t)x_gear + e, 1, 6); say("GEAR ", x_gear, ""); dial_sig = ~0u; chg = 1; }
+            if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0) {
+                if (IS_X(cur_patch)) {
+                    x_gear = (uint32_t)clampi((int32_t)x_gear + e, 1, 6);
+                    if (!IS_CHOP(cur_patch)) say("GEAR ", x_gear, "");
+                    else if (x_gear == 1u) say("ROLL OFF", 0, 0); else { static const uint8_t RO[7] = {1, 1, 2, 3, 4, 6, 8}; say("ROLL 1/", RO[x_gear] * 4u, ""); }
+                } else { s_alg = (uint32_t)clampi((int32_t)alg_now() + e, 1, 32); say("ALGORITHM ", s_alg, ""); }
+                dial_sig = ~0u; chg = 1;
+            }
             if (IS_CHOP(cur_patch)) {
                 if ((e = fm1_enc_take(ENC_KNOB2)) != 0) { x_thr = (uint32_t)clampi((int32_t)x_thr + e * 4, 0, 100); knob(2); chg = 1; }
                 if ((e = fm1_enc_take(ENC_KNOB3)) != 0) { p_depth = (uint32_t)clampi((int32_t)p_depth + e, 0, 24); knob(3); dial_sig = ~0u; chg = 1; }
@@ -913,15 +1061,31 @@ static void app_main(void)
                 if ((e = fm1_enc_take(ENC_KNOB2)) != 0) { x_thr = (uint32_t)clampi((int32_t)x_thr + e * 4, 0, 100); knob(2); chg = 1; }
                 if ((e = fm1_enc_take(ENC_KNOB3)) != 0) { x_morph = (uint32_t)clampi((int32_t)x_morph + e * 2, 0, 100); knob(3); chg = 1; }
             }
+            if (!IS_X(cur_patch) && cur_patch != NV12) {   /* (ACCEL and IDLE are IGNITION's) */
+                if ((e = fm1_enc_take(ENC_KNOB2)) != 0) { s_det = (uint32_t)clampi((int32_t)s_det + e * 2, 0, 100); knob(2); chg = 1; }
+                if ((e = fm1_enc_take(ENC_KNOB3)) != 0) { s_fbk = (uint32_t)clampi((int32_t)s_fbk + e * 2, 0, 100); knob(3); chg = 1; }
+            }
             if ((e = fm1_enc_take(ENC_KNOB2)) != 0) { p_accel = (uint32_t)clampi((int32_t)p_accel + e * (p_accel < 1000u ? 50 : 200), 200, 6000); knob(2); chg = 1; }
             if ((e = fm1_enc_take(ENC_KNOB3)) != 0) { p_depth = (uint32_t)clampi((int32_t)p_depth + e, 0, 24); knob(3); chg = 1; }
             if ((e = fm1_enc_take(ENC_KNOB4)) != 0) { clk_tempo = (uint32_t)clampi((int32_t)clk_tempo + e, 40, 240); knob(4); chg = 1; }
         }
         e = fm1_enc_take(ENC_SELECT);
+        if (page == 0u && e) {
+            if (layer == 1u) { s_ft = (s_ft + (e > 0 ? 1u : NFT - 1u)) % NFT; msg_on = 0; bottom_dirty = 1; }
+            else if (layer == 2u) {
+                if (cur_patch < NV12) { s_osc = (s_osc + (e > 0 ? 1u : NOSC - 1u)) % NOSC; say(OSC_NAME[s_osc], 0, 0); }
+                else say("OSCILLATOR: V12 SOUNDS", 0, 0);
+            } else {
+                if (!s_ft) s_ft = FT_LOW24;
+                s_cut = (uint32_t)clampi((int32_t)s_cut + e * 2, 0, 100); say("CUTOFF ", s_cut, "");
+            }
+            chg = 1;
+        }
+        if (cc_chg) { cc_chg = 0; bottom_dirty = 1; }
         if (page == 1u) {
             if (e) { gar_i = (uint32_t)clampi((int32_t)gar_i + e, 0, (int32_t)NGAR - 1); redraw = 1; }
-            if (HIT(BTN_SEL) && set.gar[gar_i].used) { apply(&set.gar[gar_i]); say("LOADED ", gar_i + 1u, ""); page = 0; chg = redraw = 1; }
-            if (HIT(BTN_SAVE)) { capture(&set.gar[gar_i]); store = 1; clock_stop(); push(Q_PANIC, 0, 0); redraw = 1; }   /* an erase needs silence */
+            if (HIT(BTN_SEL) && set.gar[gar_i].o.used) { apply(&set.gar[gar_i]); say("LOADED ", gar_i + 1u, ""); page = 0; chg = redraw = 1; }
+            if (HIT(BTN_SAVE) && was_page == 1u) { capture(&set.gar[gar_i]); store = 1; clock_stop(); push(Q_PANIC, 0, 0); redraw = 1; }   /* an erase needs silence */
         }
         {                                       /* GLOBAL: the load, four times a second */
             static uint32_t t;
@@ -938,6 +1102,7 @@ static void app_main(void)
         for (k = 0; k < 27u; k++) fm1_led_key(KEY_LED(k), lit >> k & 1u);
         fm1_led_key(BTN_OCT_DOWN, p_oct < 0); fm1_led_key(BTN_OCT_UP, p_oct > 0);
         fm1_led_key(BTN_EDIT, page == 1u); fm1_led_key(BTN_GLO, page == 2u); fm1_led_key(BTN_SEQ, page == 3u); fm1_led_key(BTN_REC, p_rec != 0u);
+        fm1_led_key(BTN_FX, page == 0u && layer == 1u); fm1_led_key(BTN_ENV, page == 0u && layer == 2u);
         {
             static uint32_t seen, t;
             if (clk_ui_beat != seen) { seen = clk_ui_beat; t = fm1_ms; }

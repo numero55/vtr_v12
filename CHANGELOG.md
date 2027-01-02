@@ -1,5 +1,14 @@
 # Changes
 
+## 0.6
+Every knob has a job on every sound. FILTER (FX; SELECT on the dashboard is its cutoff): low 12 / 24, high 12 / 24, band,
+notch, peak, vowel, comb, with resonance, envelope and an LFO on the beat. 32 routings for the FM sounds (ALGORITHM), their
+DETUNE and FEEDBACK (KNOB 2, 3). SHAPE (ENV): attack, decay, sustain, release for any sound; SELECT there puts another
+oscillator in a V12 sound. CHOP: ALGORITHM is a ROLL. Twelve new FM sounds, FM LAB, at the end of the list. SAVE opens the
+GARAGE; HOME twice: the sound as it was made. MIDI CC 71-77, 79. 0.5's settings and GARAGE are taken over.
+Fixed: V12 SUB and ALIENBELLS had IGNITION's tone and level; PANIC could leave a held mono note hanging.
+Tested in the simulator only.
+
 ## 0.5
 USB audio: no more crackle when the processor works above about 30 %. The stream keeps a whole render in hand (about
 5 ms more delay, over USB only). Nothing else changed from 0.4. Tested in a simulation only.
