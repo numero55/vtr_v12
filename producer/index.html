@@ -1,0 +1,596 @@
+<!doctype html><html lang=it><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>VITTORIA • Orchid Producer</title>
+<style>
+*{box-sizing:border-box}body{background:#0b0d10;color:#eee;margin:0;font:15px Arial,sans-serif;--g:#d0ff43;--b:#30343a;color-scheme:dark}main{max-width:1150px;padding:20px;margin:auto}header,.row,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{padding-bottom:16px;border-bottom:1px solid var(--b)}b.logo{font:bold italic 25px Arial;letter-spacing:-1px}i{color:var(--g)}small,label,footer,summary{font:12px monospace;color:#b6bdc7;letter-spacing:.4px}h1{font:900 italic clamp(28px,5vw,52px)/1 Arial;letter-spacing:-2px;margin:24px 0 16px}button,select,input{color:inherit;background:#22262c;border:1px solid #393e44;border-radius:7px;padding:11px;font:600 14px Arial;min-width:0}button,select,summary{cursor:pointer}button:hover,select:hover{border-color:var(--g)}button:active{transform:translateY(1px)}.go{background:var(--g);color:#101312;border-color:transparent}button:disabled{opacity:.45}section,details{background:#14171b;border:1px solid var(--b);border-radius:13px;margin:14px 0;padding:16px}.push{margin-left:auto}#prompt{flex:1;min-width:200px;font-weight:400}#status{color:var(--g);margin-top:12px;display:block;line-height:1.6}#bpm{width:70px;font:bold 18px monospace;padding:8px}#pos{font:bold 22px monospace;color:var(--g)}#board{display:grid;grid-template-columns:144px repeat(4,1fr);gap:5px;margin-top:18px}#board select{width:100%;font:bold 20px monospace}.lane{position:relative;border-radius:5px;height:70px;background:repeating-linear-gradient(90deg,#21252b 0 calc(6.25% - 1px),#16191d calc(6.25% - 1px) 6.25%)}.lane:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,#ffffff09 0 25%,transparent 25% 50%);pointer-events:none}.note{position:absolute;height:5px;border-radius:2px}.track{text-align:left;color:var(--c);border-left:3px solid;font-size:15px}.track small{display:block;margin-top:5px;font-size:10px}.off{opacity:.34}.drum{display:grid;grid-template-columns:repeat(16,1fr);gap:2px;height:36px}.drum button{padding:0;border:0;border-radius:3px;background:#282c33}.drum button:nth-child(4n+1){background:#39404a}.drum .hit.hit{background:var(--c)}.drum button:hover{outline:1px solid white}.lane.now:before{content:"";position:absolute;left:var(--x);top:0;bottom:0;background:white;width:2px;z-index:2}.now:not(.lane){border-color:var(--g);color:var(--g)}.drum.now button.played{box-shadow:inset 0 0 0 2px white}#board>*{min-width:0}.scroll{overflow-x:auto}.scroll>div{min-width:740px}details{line-height:1.6}summary{color:#eee}footer{line-height:1.7}#ports{max-width:220px}#ai{accent-color:var(--g)}@media(max-width:650px){main{padding:10px}section{padding:10px}.push{margin-left:0}#board>*:nth-child(5n+1){position:sticky;left:0;z-index:3;background:#171a1f;opacity:1}#board .off.track{color:#777}#board{grid-template-columns:110px repeat(4,1fr)}}
+
+#rack{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0}
+#rack section{margin:0}h2{font:italic 900 21px Arial;margin:0 0 12px;letter-spacing:-.7px}
+#pads .row{margin:6px 0;flex-wrap:nowrap;gap:5px}#pads button{padding:8px}#pads small{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:28px}
+#pads .pad{min-width:83px;text-align:left}#rack input[type=range]{accent-color:#61ddc8;width:100%;padding:0}
+#rack label{flex:1;min-width:70px}canvas{width:100%;height:54px;display:block;margin:6px 0;background:#0a1012;border-radius:6px}
+#routeInfo{display:block;margin-top:10px;line-height:1.6}#route{color:var(--g)}#collection{max-width:100%}
+#status{overflow-wrap:anywhere}.routeline{margin-bottom:15px;padding:10px 0;border-bottom:1px solid var(--b)}
+#board .lane{height:56px}.track{padding:6px 10px}#board .drum{height:44px}
+@media(max-width:820px){#rack{grid-template-columns:minmax(0,1fr)}#rack section{min-width:0}#ports{max-width:180px}}
+#studio{border-color:#44502f;background:linear-gradient(135deg,#1b2222,#121519)}.source{margin:6px 0}.source b{width:116px;font-size:14px}.source select{width:260px;max-width:100%}.source meter{flex:1;min-width:82px;height:20px}#studio input{accent-color:#cfff49;vertical-align:middle;padding:0;width:auto}#record{color:#ff9585;border-color:#a34d46}#record.hot{background:#f56b62;color:black;opacity:1}#phase{color:#d0ff43;font:700 15px monospace}#scope{height:60px}#needle{position:absolute;top:0;bottom:0;width:2px;background:white}#info{flex:1;min-width:170px}#studio label{white-space:nowrap}
+</style>
+<main><header><b class=logo><i>◢◢</i> VITTORIA</b><small>V12 / PRODUCER &nbsp; 3.6</small><button id=connect class=push>Collega MIDI</button><select id=ports aria-label="Uscita MIDI"><option value="">Orchid · scegli porta</option></select><button id=test disabled>Prova nota</button><button id="low" disabled>Prova basso</button></header>
+<h1>ORCHID <i>× FM-1</i></h1><section id=studio>
+<div class=row><h2 style="margin:0"><i>V12</i> &nbsp;AUDIO LOOP</h2><small>04 BATTUTE &nbsp; / &nbsp; STEREO</small>
+<button class=push id=audio>Attiva audio USB</button><button id=closeAudio>Chiudi ingressi</button></div>
+<p style="font-size:14px;color:#c6cfd7">Collega le cuffie al Mac e scegli l’uscita cuffie in macOS. Seleziona Orchid, controlla il livello e attiva Monitor per sentirti.</p>
+<div id=ins></div>
+<div class=row style="margin:14px 0 8px"><button id=record disabled>● Registra 4 battute</button>
+<button id=tstop>■ Stop</button><button id=tplay disabled>▶ Loop</button><button id=audMute disabled>Loop ON</button>
+<button id=together class=go>▶ Tutti insieme</button>
+<label>Volume loop <input type=range id=tlvl min=0 max=100 value=68></label><button class=push id=wavout disabled>↓ Loop WAV</button>
+<button id=drop disabled>Rimuovi</button></div>
+<div style="position:relative"><canvas id=scope width=1600 height=100></canvas><div id=needle hidden></div></div>
+<div class=row><strong id=phase>FERMO</strong><small id=info role=status>Seleziona l’ingresso audio fisico di Orchid. Il MIDI da solo non contiene il suono.</small></div>
+<div class=row style="margin-top:10px"><label>Accompagnamento <select id=back><option value=off>Solo loop + live</option><option value=beat>Loop + batteria Mac</option><option value=all>Loop + sequencer</option></select></label>
+<label title="Se il loop suona in ritardo sulla batteria aumenta il valore">Anticipa loop <input type=range id=align min=-100 max=150 step=1 value=0 disabled> <output id=alignV>0 ms</output></label>
+<label>Batteria <select id=kit><option value=orchid>Da Orchid (MIDI 4)</option><option value=mac>Dal Mac</option></select></label>
+<small>Durante REC senti solo il click e gli ingressi monitorati.</small></div>
+</section>
+
+<div class=row style="padding:12px;background:#181c22;border-left:3px solid #bd9bff;border-radius:6px">
+<b style="color:#bd9bff">FM-1 / V12</b>
+<select id=fmPort style="max-width:220px" aria-label="Uscita FM-1"><option value="">Scegli porta FM-1</option></select>
+<label>CH <select id=fmCh></select></label>
+<label>Traccia <select id=part><option value=1>Melodia</option><option value=2>Basso</option><option value=0>Accordi</option></select></label>
+<button id=fmTest disabled>Prova FM-1</button><small id=fmState>USB MIDI · solo note</small></div>
+<div class="row routeline"><label>GIRI <select id=collection aria-label="Libreria di accordi"></select></label>
+<label class=push>USCITA <select id=route><option value=dual>Orchid + FM-1</option><option value=solo>FM-1 + Mac</option><option value=mac>Tutto sul Mac</option><option value=orchid>Tutto su Orchid</option><option value=mix>Orchid + Mac</option></select></label>
+<button id=kitTest disabled>Prova batteria</button></div>
+<div class=row><input id=prompt aria-label="Idea musicale" value="Trap cupa, campane e basso profondo a 130 BPM"><button id=generate class=go>Genera giro</button><button id=vary>↻ Variazione</button><button id=undo disabled>Indietro</button></div>
+<div class=row style="margin-top:12px"><label><input id=ai type=checkbox> IA locale di Chrome (opzionale)</label><small id=mode>Generatore a regole · offline</small></div>
+<section><div class=row><button id=play class=go>▶︎ Suona</button><button id=stop>■ Stop</button><span id=pos>01.1</span><label><input id=bpm type=number min=50 max=210 value=130> BPM</label><button id=click>Click OFF</button><label class=push>Melodia <select id=tone><option>Campane</option><option>Pluck</option><option>Lead</option></select></label><button id=panic style="color:#ff9986">Silenzia tutto</button></div>
+<small id=routeInfo></small><div class=scroll><div id=board></div></div>
+<footer style="margin-top:13px">Premi un nome per escludere la traccia. Clicca i quadratini per scrivere la batteria.<span class=push>4/4 &nbsp; • &nbsp; 16 passi per battuta</span></footer></section>
+<small id=status role=status>Premi Suona per ascoltare il giro oppure collega Orchid via MIDI.</small>
+<div id=rack><section><h2><i>01</i> &nbsp;DRUM KIT <small> / WAV</small></h2><div id=pads></div>
+<small>WAV fino a 5 MB e 10 s per pad. ▶ ascolta sul Mac. × ripristina il suono sintetico.</small></section>
+<section><h2><i>02</i> &nbsp;V12 SUB <small> / 808</small></h2>
+<div class=row><label>Durata <output id=durV></output><input type=range min=120 max=2200 step=10 id=dur></label><label>Drive <output id=driveV></output><input type=range min=0 max=100 id=drive></label><label>Attacco <output id=punchV></output><input type=range min=0 max=100 id=punch></label></div>
+<canvas id=wave width=960 height=110></canvas>
+<div class=row><button id=listen>▶ Prova 808</button><button id=bounce>↓ 808 WAV</button><small id=root></small></div></section></div>
+<div class=row><button id=save>Salva progetto</button><button id=open>Apri progetto</button><input id=file type=file accept=".json" hidden><button id=reset>Giro iniziale</button><button id=exp class="push go">↓ Esporta MIDI</button></div>
+<details><summary>GUIDA &nbsp; / &nbsp; Come collegare Orchid e usare FL Studio</summary>
+<p><b>Registrare e cambiare timbro</b> · Su Mac usa cuffie cablate come uscita di sistema. Sull’Orchid scegli Enable USB Data, ferma i beat e il looper interni e verifica il volume USB. Per disattivare le casse scegli Headphones Only. Chiudi il monitoraggio di FL Studio o QuickTime per evitare rientri. Il permesso Microfono di Chrome permette di elencare le sorgenti USB. Seleziona esplicitamente Orchid come REC, non il microfono del computer. Controlla la barra e attiva Monitor. Il cursore regola solo l’ascolto. L’ingresso AUX, se disponibile, serve solo per ascoltare. Nessun audio viene caricato online.</p>
+<p>Premi Registra 4 battute. Dopo 4 click suona per 16 tempi. Il click non entra nella registrazione. Viene catturato tutto ciò che emette Orchid, inclusi eventuali effetti e ritmi interni. La nuova take sostituisce quella precedente quando termina. Stop durante REC annulla. Il loop parte subito e puoi cambiare suono sulla tastiera. Il pulsante Loop riparte al tempo registrato. Il WAV contiene solo la take. Salva prima di chiudere la pagina. Il progetto conserva una traccia audio. Per riascoltare dopo un cambio di BPM ripristina il tempo con Loop. Con Solo loop + live le tracce generate sono in pausa. Seleziona Loop + batteria Mac per aggiungere il ritmo programmato, o Loop + sequencer per usare anche le tracce MIDI attive. Il MIDI esportato esclude la take audio.</p>
+<p><b>VITTORIA V12 su FM-1</b> · Collega entrambi gli strumenti al Mac via USB dati. Premi Collega MIDI. Nel menu in alto scegli Orchid, nel secondo la porta musicale di FM-1. Evita le porte Update. Imposta il canale di ricezione del firmware, poi premi Prova FM-1 a volume basso. Il valore 1 è solo un punto di partenza. Il messaggio conferma l’invio dal browser, non la ricezione. Se necessario prova un altro canale. Nessun cambio di preset, clock o SysEx.</p>
+<p>Con Orchid + FM-1, una traccia a scelta passa al synth V12. Il resto va a Orchid, salvo il click sul Mac. Con FM-1 + Mac le altre tracce usano i suoni del computer. Per sentire entrambe le uscite dal Mac usa REC e AUX con Monitor oppure un mixer se manca un ingresso USB. Le porte, il canale e la traccia FM-1 si scelgono per la sessione. Il MIDI esportato conserva la mappatura originale di FL Studio.</p>
+<p>Apri questo file in Chrome su Mac. Abbassa il volume, collega Orchid via USB-C con un cavo dati e seleziona Enable USB Data. Ferma il loop interno e qualsiasi invio MIDI da FL. Scegli un suono sull’Orchid e attiva il basso. Premi Collega MIDI, autorizza Chrome e seleziona la porta di uscita dell’Orchid. Prova nota invia un La di 1,2 secondi sul canale 1. Prova basso invia un La sul canale 2. Il messaggio di invio conferma solo che il browser ha accettato il comando. Se senti i tasti fisici ma nessuna prova, verifica la porta e il firmware. Se anche i tasti sono muti, verifica Options → Audio and MIDI → Audio Output e Volumes.</p>
+<p><b>Tutto su Orchid</b> invia accordi e melodia sul canale 1, basso sul 2, kick, rullante e hi-hat sul 4. Usa il kit standard. Collega le cuffie all’Orchid e seleziona Both o Headphones Only. Per provare il kit premi Prova batteria. Se il kit tace verifica il volume Beats e il supporto MIDI per la batteria nel firmware. Il click resta sul Mac.</p>
+<p><b>Tutto sul Mac</b> permette di sentire il mix completo dalle cuffie del Mac. In <b>Orchid + Mac</b> solo gli accordi escono da Orchid. Tutti gli altri suoni escono dal Mac. I WAV e il sintetizzatore 808 restano nel browser. Caricare un WAV passa automaticamente a Tutto sul Mac. Il salvataggio JSON include anche i campioni. L’esportazione 808 genera una nota WAV sulla fondamentale del primo accordo. La linea di basso segue tutti gli accordi. Durata imposta la coda massima, Attacco regola la discesa iniziale di intonazione.</p>
+<p>La libreria cambia accordi, tempo e melodia conservando il ritmo programmato. Il sequencer non invia clock né attiva il looper hardware. Tieni la scheda visibile. Spazio avvia o ferma, Esc interrompe le note.</p>
+<p>Genera giro interpreta parole come cupo, epico, luminoso, malinconico, minimale, veloce, pluck, campane, lead e un valore BPM. Scrivi quattro accordi come Am F G Em per fissarli. Variazione conserva gli accordi e riscrive melodia, basso e batteria. Le modifiche riavviano il giro. Indietro recupera l’ultima modifica musicale.</p>
+<p>L’IA opzionale usa il modello integrato di Chrome per scegliere gli accordi e lo stile. Se non disponibile, restano le regole locali. Il primo uso può richiedere un download del modello. Nessuna chiave API. Evita di inserire informazioni personali.</p>
+<p>I progetti della versione 1 sono compatibili. Il MIDI usa i canali FL della versione 1 e contiene solo note e tempo. Esporta MIDI include solo le tracce attive, senza click, per quattro battute. Trascina il .mid in FL Studio e assegna i suoni. La batteria usa le note GM 36, 39 e 42. Per ricreare i timbri dell’Orchid registra a parte la sua uscita audio.</p></details></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),msg=t=>$('status').textContent=t;
+const names=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],chords=names.flatMap(n=>[n,n+'m',n+'7',n+'m7',n+'maj7']);
+const labels=['Accordi','Melodia','Basso','Kick','Clap','Hi-hat'],colors=['#cfff49','#bd9bff','#60daca','#ff886d','#ffc979','#86baff'],channels=[0,2,1,9,9,9];
+let p,old,events,access,out,ctx,bus,noise,timer,frame,running=false,start,idx,click=false,testing=false;
+const copy=x=>({...x,ch:[...x.ch],mute:[...x.mute],dr:x.dr.map(r=>r.slice()),samples:x.samples.slice()}),range=n=>Array.from({length:n},(_,i)=>i);
+function initial(){return {kit:'orchid',tape:null,back:'off',silent:false,route:'mac',samples:[null,null,null],dur:920,drive:32,punch:46,bpm:130,ch:['Am','F','G','Em'],seed:17,tone:0,busy:1,mute:Array(6).fill(false),prompt:'Trap cupa, campane e basso profondo a 130 BPM',dr:[]}}
+function drums(s){
+let d=Array.from({length:3},()=>Array(64).fill(false));
+for(let b=0;b<4;b++){let offset=b*16;
+let hits=[0,...(s.busy?[5+(s.seed+b)%3,10+(b%2)*2]:[10]),...(b===3||s.busy===2?[15]:[])];
+hits.forEach(i=>d[0][offset+i]=true);d[1][offset+8]=true;
+for(let i=0;i<16;i++)d[2][offset+i]=i%(s.busy?2:4)===0||(s.busy===2&&i>11)||(b===3&&i===15)}
+s.dr=d;return s}
+function compose(){
+let a=[],r=p.seed,rand=n=>{r=(Math.imul(1664525,r)+1013904223)>>>0;return (r>>>12)%n};
+function add(k,t,n,l,v){if(!p.mute[k])a.push({k,t,n,l,v})}
+let motif=range(5).map(()=>rand(3));
+p.ch.forEach((c,b)=>{
+let root=names.indexOf(c.match(/^[A-G]#?/)[0]),minor=/^[A-G]#?m(?!aj)/.test(c),tri=[0,minor?3:4,7];if(c.endsWith('7'))tri.push(c.endsWith('maj7')?11:10);
+let t=b*16,notes=tri.map(n=>53+(root+n+7)%12).sort((a,b)=>a-b);
+notes.forEach((n,i)=>add(0,t,n,15.6,75-i*4));
+let bass=33+(root+3)%12;
+add(2,t,bass,p.busy?9.5:14,94);if(p.busy)add(2,t+10,bass+(rand(4)===0?12:0),b===3?3:5,85);
+if(b===3&&p.busy)add(2,t+14,bass+12,1.6,68);
+let times=p.busy===0?[2,10]:p.busy===1?[2,6,9,14]:[0,3,6,8,11,14];
+times.forEach((x,i)=>{let j=(motif[i%5]+(b%2&&i>1?rand(3):0))%3;add(1,t+x,notes[j]+12,Math.min(2.7,15.85-x),65+rand(19))})
+});
+p.dr.forEach((line,j)=>line.forEach((on,t)=>{if(on)add(3+j,t,[36,39,42][j],.7,j===2?(t%4?51:77):100)}));return a.sort((a,b)=>a.t-b.t)}
+function draw(){
+syncControls();waveForm();events=compose();$('bpm').value=p.bpm;$('tone').selectedIndex=p.tone;if(document.activeElement!==$('prompt'))$('prompt').value=p.prompt;$('undo').disabled=!old;
+let h='<small style="align-self:center">BATTUTE →</small>';
+p.ch.forEach((c,b)=>h+='<select data-b="'+b+'" aria-label="Accordo '+(b+1)+'" onchange="edit(()=>p.ch['+b+']=this.value)">'+chords.map(x=>'<option '+(x===c?'selected':'')+'>'+x+'</option>').join('')+'</select>');
+labels.forEach((name,k)=>{
+let style=' style="--c:'+colors[k]+'"',off=p.mute[k]?' off':'';
+h+='<button class="track'+off+'"'+style+' onclick="edit(()=>p.mute['+k+']=!p.mute['+k+'])">'+(k===2&&portFor(k)<0?'808':k===4&&portFor(k)===3?'Snare':name)+'<small>'+(p.mute[k]?'MUTO':onFM(k)?'FM-1 CH '+(fmChannel()+1):portFor(k)>=0?'MIDI 0'+(portFor(k)+1):'MAC')+'</small></button>';
+for(let b=0;b<4;b++){
+h+='<div data-b="'+b+'" class="'+(k<3?'lane':'drum')+off+'"'+style+'>';
+if(k<3)events.filter(e=>e.k===k&&(e.t>>4)===b).forEach(e=>h+='<div class=note style="background:var(--c);left:'+e.t%16*6.25+'%;width:'+e.l*6.25+'%;bottom:'+(5+(e.n-[53,65,33][k])*(k===2?2.4:5))+'px"></div>');
+else for(let x=b*16;x<b*16+16;x++)h+='<button aria-label="'+name+' '+(x+1)+'" class="'+(p.dr[k-3][x]?'hit':'')+'" onclick="edit(()=>p.dr['+(k-3)+']['+x+']=!p.dr['+(k-3)+']['+x+'])"></button>';
+h+='</div>'}});
+$('board').innerHTML=h}
+function locked(){if(!recording&&!arming)return false;tell('Registrazione in corso · modifica ignorata. Premi Stop per annullare la take.');return true}
+function edit(fn,remember=true){if(locked()){draw();return}let run=running;stop();if(remember)old=copy(p);fn();draw();if(run)play()}
+$('prompt').oninput=()=>p.prompt=$('prompt').value;
+$('undo').onclick=()=>edit(()=>{let tmp=p;p=old;old=tmp},false);
+$('bpm').onchange=e=>edit(()=>p.bpm=Math.max(50,Math.min(210,Math.round(+e.target.value||130))));
+$('tone').onchange=e=>edit(()=>p.tone=e.target.selectedIndex);
+$('reset').onclick=()=>edit(()=>p=drums({...initial(),tape:p.tape,back:p.back,silent:p.silent}));
+$('vary').onclick=()=>edit(()=>{p.seed=Math.floor(Math.random()*1e8);drums(p)});
+function initAudio(){
+if(!ctx){ctx=new AudioContext({latencyHint:'interactive'});noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);let ar=noise.getChannelData(0);for(let i=0;i<ar.length;i++)ar[i]=Math.random()*2-1}
+ctx.resume();if(bus)return;bus=ctx.createGain();bus.gain.value=.55;bus.connect(ctx.destination)}
+function voice(e,t,d){
+let k=e.k,f=440*2**((e.n-69)/12);
+function layer(type,hz,amp,len,attack=.005,decay=false){
+let g=ctx.createGain(),o;
+if(type==='noise'){o=ctx.createBufferSource();o.buffer=noise;let filter=ctx.createBiquadFilter();filter.type='highpass';filter.frequency.value=hz;o.connect(filter).connect(g)}
+else{o=ctx.createOscillator();o.type=type;o.frequency.setValueAtTime(hz,t);if(k===3)o.frequency.exponentialRampToValueAtTime(44,t+.095);o.connect(g)}
+g.connect(bus);let a=amp*e.v/110;
+g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(a,t+attack);if(!decay)g.gain.linearRampToValueAtTime(a*.65,t+len*.8);
+g.gain.exponentialRampToValueAtTime(.0001,t+len);o.start(t);o.stop(t+len+.01)}
+if(k===0){layer('triangle',f,.115,d,.04);layer('sine',f*1.004,.065,d,.09)}
+if(k===1){if(!p.tone){layer('sine',f,.19,d+.45,.003,true);layer('sine',f*2.01,.05,.25,.002,true)}else layer(p.tone===1?'triangle':'sawtooth',f,p.tone===1?.18:.065,d,.008,p.tone===1)}
+if(k===2){emitBuffer(subBuffer(e.n,d),t,.68*e.v/100);return}
+if(k>=3&&k<=5&&p.samples[k-3]){emitBuffer(p.samples[k-3].audio,t,.68*e.v/100);return}
+if(k===3)layer('sine',155,.72,.36,.002,true);
+if(k===4){layer('noise',1200,.38,.17,.003,true);layer('triangle',190,.14,.09,.003,true)}
+if(k===5)layer('noise',7200,.23,.075,.001,true);
+if(k===6)layer('sine',f,.24,.04,.001,true)}
+let pending=new Set(),generation=0,fm=null,fmNotes=new Set();
+const onFM=k=>!!fm&&['dual','solo'].includes(p.route)&&k===+$('part').value;
+const fmChannel=()=>+$('fmCh').value-1;
+for(let i=1;i<=16;i++)$('fmCh').add(new Option(i,i));
+function routes(){
+ $('fmTest').disabled=!fm;
+ $('fmState').textContent=fm?(['dual','solo'].includes(p.route)?'Attivo · CH '+$('fmCh').value:'In pausa · scegli uscita'):'USB MIDI · solo note';
+}
+function notesOff(dev,keys){
+ if(!dev||dev.state!=='connected'||!keys.size)return;
+ try{dev.clear?.()}catch{}
+ let late=performance.now()+160;
+ try{for(let key of keys){let m=[128+(key>>7),key&127,0];dev.send(m);dev.send(m,late)}}catch{}}
+function clearFM(){notesOff(fm,fmNotes);fmNotes.clear()}
+$('fmCh').onchange=$('part').onchange=()=>{stop();draw();msg('FM-1 · '+$('part').selectedOptions[0].text+' · CH '+$('fmCh').value)};
+$('fmTest').onclick=async()=>{
+ stop();let dev=fm,g=generation,c=fmChannel(),n=+$('part').value===2?45:69;
+ if(!dev)return;
+ try{await dev.open();if(g!==generation||fm!==dev)return;
+ if(dev.connection!=='open'||dev.state!=='connected')throw Error('Porta non aperta');
+ let key=c*128+n;fmNotes.add(key);dev.send([144+c,n,76]);dev.send([128+c,n,0],performance.now()+900);
+ setTimeout(()=>{if(g===generation)fmNotes.delete(key)},1050);
+ msg('Nota inviata a '+dev.name+' · CH '+(c+1)+' · Ascolta l’uscita audio di FM-1.')}
+ catch(err){if(g===generation){stop();msg('FM-1 · '+err.message)}}};
+
+function stop(){
+generation++;clearFM();cutTape();
+running=false;clearInterval(timer);cancelAnimationFrame(frame);
+if(bus){bus.disconnect();bus=null}
+notesOff(out,pending);
+pending.clear();
+$('play').textContent='▶︎ Suona';$('pos').textContent='01.1';document.querySelectorAll('.now').forEach(x=>x.classList.remove('now'))}
+function play(rec=false){
+if(running||arming)return;
+if(!rec&&p.tape&&p.bpm!==p.tape.bpm){tell('Tempo diverso dalla registrazione. Premi Loop per tornare a '+p.tape.bpm+' BPM o rimuovi la take.');return}
+initAudio();running=true;idx=0;let step=15/p.bpm;start=ctx.currentTime+.12+(rec?16*step:0);
+setupTape(rec,start);
+if(rec)for(let i=-4;i<16;i++)voice({k:6,n:i%4===0?91:84,v:90},start+i*4*step,.04);
+$('play').textContent='▶ In loop';msg('In riproduzione · '+$('route').selectedOptions[0].text+' · '+p.bpm+' BPM');
+function schedule(){
+let now=ctx.currentTime;
+while(start+idx*step<now+.12){
+let t=start+idx*step,x=idx++%64;if(t<now-.02)continue;
+if(click&&x%4===0&&(!rec||idx>64))voice({k:6,n:x%16?84:91,v:95},t,.04);
+if(rec&&(idx<=64||recording))continue;
+if((p.tape||rec)&&p.back==='off')continue;
+for(let e of events)if(e.t===x){
+if(p.tape&&p.back==='beat'){if(e.k>=3)voice(e,t,step*e.l);continue}
+let d=step*e.l;
+if(onFM(e.k)){
+let c=fmChannel(),at=performance.now()+(t-ctx.currentTime)*1000;
+try{fmNotes.add(c*128+e.n);fm.send([144+c,e.n,e.v],at);fm.send([128+c,e.n,0],at+d*1000)}catch{stop();msg('Errore sulla porta FM-1.');return}
+continue}
+let c=portFor(e.k);
+if(c>=0){
+let at=performance.now()+(t-ctx.currentTime)*1000,n=e.k===4?38:e.n;
+try{pending.add(c*128+n);out.send([144+c,n,e.v],at);out.send([128+c,n,0],at+d*1000)}catch{stop();msg('Porta MIDI persa. Ricollega Orchid.');return}
+}else voice(e,t,d)
+}}}
+let prev=-1;
+function paint(){if(!running)return;displayTape();let x=Math.floor((ctx.currentTime-start)/step)%64;
+if(x>=0&&prev!==x){prev=x;let b=x>>4;$('pos').textContent='0'+(b+1)+'.'+(1+Math.floor(x%16/4));$('board').style.setProperty('--x',x%16*6.25+'%');
+document.querySelectorAll('[data-b]').forEach(el=>{let on=+el.dataset.b===b;el.classList.toggle('now',on);if(on&&el.classList.contains('drum'))Array.from(el.children).forEach((bt,i)=>bt.classList.toggle('played',i===x%16))})}frame=requestAnimationFrame(paint)}
+timer=setInterval(schedule,24);schedule();paint()}
+$('play').onclick=()=>play();$('stop').onclick=$('panic').onclick=()=>{stop();msg('Fermo · note interrotte')};
+$('click').onclick=()=>{click=!click;$('click').textContent='Click '+(click?'ON':'OFF');$('click').classList.toggle('go',click)};
+window.onkeydown=e=>{if(e.key==='Escape')$('panic').click();if(e.code==='Space'&&!e.repeat&&!/INPUT|SELECT|BUTTON/.test(e.target.tagName)){e.preventDefault();running?$('stop').click():play()}};
+$('panic').onclick=()=>{stop();for(let i=0;i<2;i++){$('mon'+i).checked=false;monitor(i)}tell('Audio fermo · Monitor disattivati')};
+window.onpagehide=shutdown;document.onvisibilitychange=()=>{if(document.hidden&&(running||pending.size||fmNotes.size)){stop();msg('Riproduzione fermata perché la scheda è nascosta.')}};
+function list(){
+let arr=[...access.outputs.values()].filter(o=>o.state==='connected'&&!/(update|bootloader|dfu)/i.test(o.name));
+if(fm&&!arr.includes(fm)){stop();fm=null;p.route=out?'orchid':'mac';draw();msg('FM-1 scollegato · sequencer fermo.')}
+$('fmPort').replaceChildren(new Option('Scegli porta FM-1',''),...arr.filter(o=>!/(update|bootloader|dfu)/i.test(o.name)).map(o=>new Option(o.name,o.id)));
+$('fmPort').value=fm?.id||'';
+if(out&&!arr.includes(out)){stop();out=null;p.route='mac';draw();msg('Dispositivo scollegato. Anteprima Mac disponibile.')}
+$('ports').replaceChildren(new Option('Orchid · scegli porta',''),...arr.map(o=>new Option(o.name,o.id)));$('ports').value=out?.id||'';$('kitTest').disabled=$('test').disabled=$('low').disabled=!out;return arr.length}
+let auto={out:false,fm:false};
+function autoPorts(){
+ if(recording||arming||!access)return;
+ let arr=[...access.outputs.values()].filter(o=>o.state==='connected'&&!/(update|bootloader|dfu)/i.test(o.name));
+ if(auto.out&&!out){let d=arr.find(o=>o!==fm&&/orchid|telepathic/i.test(o.name));if(d){$('ports').value=d.id;assignPort(false)}}
+ if(auto.fm&&!fm){let d=arr.find(o=>o!==out&&isFM({label:o.name+' '+(o.manufacturer||'')}));if(d){$('fmPort').value=d.id;assignPort(true)}}}
+async function connectMidi(){
+ if(!navigator.requestMIDIAccess)throw Error();
+ access=access||await navigator.requestMIDIAccess({sysex:false});access.onstatechange=()=>{list();autoPorts()};
+ auto={out:true,fm:true};let n=list();autoPorts();return n}
+$('together').onclick=async()=>{
+ if(locked())return;
+ try{await connectMidi()}catch{tell('MIDI non accessibile. Consenti il MIDI in Chrome e riprova.');return}
+ if(!out&&!fm){tell('Nessuno strumento MIDI riconosciuto. Scegli Orchid nel menu in alto e premi di nuovo Tutti insieme.');return}
+ stop();old=copy(p);p.route=fm?(out?'dual':'solo'):'orchid';p.back='all';if(!kitChosen)p.kit=out?'orchid':'mac';if([3,4,5].every(x=>p.mute[x]))p.mute=p.mute.map((m,i)=>i>2?false:m);
+ if(p.tape){p.bpm=p.tape.bpm;p.silent=false;p.mute[0]=true}
+ draw();play();
+ tell((p.tape?'Loop + ':'')+(out?'Orchid':'')+(out&&fm?' + ':'')+(fm?'FM-1':'')+' + batteria '+(p.kit==='mac'?'Mac':'Orchid')+' in riproduzione.'+(p.tape?' Accordi generati esclusi: li fa già il loop.':'')+(out&&!$('mon0').checked?' Attiva Monitor per sentire Orchid in cuffia.':''))};
+$('connect').onclick=async()=>{try{let n=await connectMidi();msg(out||fm?$('routeInfo').textContent:n?'Scegli Orchid nel menu accanto a Collega MIDI.':'Nessuna uscita. Verifica il cavo dati e Enable USB Data.')}catch{msg('MIDI non accessibile. Apri in Chrome sul Mac e consenti MIDI. Puoi usare anteprima ed export.')}};
+function assignPort(isFM){
+ let sel=$(isFM?'fmPort':'ports'),dev=access?.outputs.get(sel.value)||null;
+ if(dev&&dev===(isFM?out:fm)){sel.value=(isFM?fm:out)?.id||'';msg('Scegli due porte MIDI diverse.');return}
+ stop();if(isFM)fm=dev;else out=dev;
+ p.route=fm?(out?'dual':'solo'):(out?'orchid':'mac');
+ $('kitTest').disabled=$('test').disabled=$('low').disabled=!out;draw();msg($('routeInfo').textContent)}
+$('ports').onchange=()=>{auto.out=!!$('ports').value;assignPort(false)};$('fmPort').onchange=()=>{auto.fm=!!$('fmPort').value;assignPort(true)};
+async function probe(c){
+if(!out)return;
+stop();let port=out,g=generation,n=c?45:69,key=c*128+n;
+msg('Apertura di '+port.name+'…');
+try{
+await port.open();
+if(g!==generation||out!==port)return;
+if(port.connection!=='open'||port.state!=='connected')throw Error('Porta non aperta');
+if(c===3){[36,38,42].forEach((note,i)=>{let t=performance.now()+80+i*350;pending.add(384+note);port.send([147,note,92],t);port.send([131,note,0],t+100)});msg('MIDI 4 · Kick → rullante → hi-hat su '+port.name);return}
+pending.add(key);port.send([144+c,n,90]);port.send([128+c,n,0],performance.now()+1200);
+setTimeout(()=>{if(g===generation)pending.delete(key)},1300);
+msg('Porta aperta · '+port.name+' · La inviato sul canale '+(c+1)+' · Ascolta Orchid, non il Mac.');
+}catch(err){if(g===generation){stop();msg('Errore MIDI su '+port.name+' · '+err.message)}}}
+$('test').onclick=()=>probe(0);$('low').onclick=()=>probe(1);
+const banks=[['Am','F','G','Em'],['Am','Em','Dm','E'],['Dm','A#','F','C'],['C','G','Am','F'],['Em','Cmaj7','Am7','Bm']];
+$('generate').onclick=async()=>{
+let txt=$('prompt').value.trim(),s=txt.toLowerCase(),bpm=+(s.match(/(\d{2,3})\s*bpm/)?.[1]||p.bpm),explicit=txt.split(/[\s,–—-]+/).filter(x=>chords.includes(x)),bank=/epic|cinema/.test(s)?2:/lumin|felic/.test(s)?3:/malin|nostalg/.test(s)?4:/dark|cup|scur/.test(s)?1:0,tone=/pluck/.test(s)?1:/lead/.test(s)?2:0,busy=/minimal|lent|spazios/.test(s)?0:/veloc|aggress|fitto/.test(s)?2:1;
+let chosen=banks[bank],used=false;
+if($('ai').checked){
+let session;$('generate').disabled=true;msg('Verifica del modello locale di Chrome…');
+try{
+let opt={expectedOutputs:[{type:'text',languages:['en']}]},state=await LanguageModel.availability(opt);
+if(state==='unavailable'||(state==='downloadable'&&!confirm('Chrome deve scaricare il modello IA sul Mac. Procedere?')))throw Error();
+msg('Preparazione IA locale…');session=await LanguageModel.create(opt);
+let reply=await session.prompt('Interpret this music brief. Return only a JSON array [chord1,chord2,chord3,chord4,timbre,density]. Choose four chord strings using uppercase roots and sharps, optional m, 7, m7, maj7. Timbre integer 0 bells 1 pluck 2 lead. Density integer 0 minimal 1 normal 2 busy. Brief: '+txt.slice(0,450));
+let a=JSON.parse(reply.match(/\[[^\]]+\]/)[0]);if(a.length!==6||!a.slice(0,4).every(c=>chords.includes(c))||!a.slice(4).every(n=>[0,1,2].includes(n)))throw Error();
+chosen=a.slice(0,4);tone=a[4];busy=a[5];used=true
+}catch{}finally{session?.destroy();$('generate').disabled=false}}
+$('mode').textContent=used?'IA locale + sequencer':$('ai').checked?'IA non utilizzata · regole locali':'Generatore a regole · offline';
+edit(()=>{Object.assign(p,{ch:explicit.length===4?explicit:chosen.slice(),prompt:txt,tone,busy,bpm:Math.min(210,Math.max(50,bpm)),seed:Math.floor(Math.random()*1e8)});drums(p)});
+msg(p.ch.join('   ·   ')+'   /   '+p.bpm+' BPM   /   '+$('mode').textContent)};
+function download(data,ext,type,stem){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=(stem||'VITTORIA-'+p.bpm+'-'+p.seed)+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+$('save').onclick=()=>download(JSON.stringify({...p,tape:serializeTape(p.tape),samples:p.samples.map(s=>s?{name:s.name,data:s.data}:null)}),'json','application/json');
+$('open').onclick=()=>$('file').click();
+$('file').onchange=async e=>{try{let f=e.target.files[0];if(!f||f.size>48000000)throw Error();let a=JSON.parse(await f.text());
+let arr=(v,n,fn)=>Array.isArray(v)&&v.length===n&&v.every(fn),bool=x=>typeof x==='boolean';
+if(!arr(a.ch,4,x=>chords.includes(x))||!arr(a.mute,6,bool)||!arr(a.dr,3,x=>arr(x,64,bool))||!Number.isInteger(a.bpm)||a.bpm<50||a.bpm>210||![a.busy,a.tone].every(n=>[0,1,2].includes(n))||!Number.isSafeInteger(a.seed)||typeof a.prompt!=='string')throw Error();
+let v={...initial(),...a};
+if(!arr(v.samples,3,x=>x===null||typeof x.name==='string'&&typeof x.data==='string'&&x.data.length<6800000)||!['orchid','mac','mix','dual','solo'].includes(v.route)||![[v.drive,0,100],[v.punch,0,100],[v.dur,120,2200]].every(([n,l,h])=>Number.isInteger(n)&&n>=l&&n<=h))throw Error();
+if(!['mac','orchid'].includes(v.kit)||!['off','beat','all'].includes(v.back)||typeof v.silent!=='boolean')throw Error();
+stop();initAudio();v.tape=await loadTape(v.tape);v.samples=await Promise.all(v.samples.map(x=>x?decode(x.name,x.data):null));if(!out&&v.route!=='solo')v.route='mac';
+edit(()=>p=v);msg('Progetto aperto · '+$('route').selectedOptions[0].text)}catch{msg('Scegli un progetto JSON salvato con questa app.')}e.target.value=''};
+function midi(){
+let ascii=s=>Array.from(s,c=>c.charCodeAt(0)),be=n=>[n>>>24,n>>>16&255,n>>>8&255,n&255],vl=n=>{let a=[n&127];while(n>>=7)a.unshift(128|(n&127));return a},chunk=(s,a)=>[...ascii(s),...be(a.length),...a],tracks=[];
+let end=t=>[...vl(7680-t),255,47,0];
+tracks.push(chunk('MTrk',[0,255,81,3,...be(Math.round(60000000/p.bpm)).slice(1),0,255,88,4,4,2,24,8,...end(0)]));
+labels.forEach((name,k)=>{let list=[],c=channels[k];for(let e of events.filter(x=>x.k===k)){list.push([120*e.t,144+c,e.n,e.v],[Math.round(120*(e.t+e.l)),128+c,e.n,0])}
+if(!list.length)return;let a=[0,255,3,name.length,...ascii(name)],last=0;
+for(let [t,...data] of list.sort((x,y)=>x[0]-y[0]||x[1]-y[1])){a.push(...vl(t-last),...data);last=t}
+tracks.push(chunk('MTrk',[...a,...end(last)]))});
+return new Uint8Array([...chunk('MThd',[0,1,0,tracks.length,1,224]),...tracks.flat()])}
+$('exp').onclick=()=>events.length?download(midi(),'mid','audio/midi'):msg('Riattiva almeno una traccia.');
+const library=[
+['Sessione iniziale','Am F G Em',130],
+['Mezzanotte','Am Em Dm Em',130],
+['Amara nostalgia','Dm Am C Em',90],
+['Autostrada','Em C Am D',140],
+['Vittoria','Am G F E',130],
+['Venere','Em Am F Em',120],
+['Sangue sopra i soldi','Dm Am E Am',135]];
+$('collection').add(new Option('Personalizzato','-1'));
+library.forEach(([title,c,b],i)=>$('collection').add(new Option(title+' · '+b+' BPM',i)));
+$('collection').onchange=()=>{let i=+$('collection').value;if(i<0){syncControls();return}
+let [title,c,b]=library[i];edit(()=>{p.ch=c.split(' ');p.bpm=b;p.prompt=c+' · '+b+' BPM';p.seed=17+i*39});msg(title+' · '+c+' · '+b+' BPM')};
+function portFor(k){if(onFM(k))return fmChannel();if(k>2&&p.kit==='mac')return -1;if(!out||['solo','mac'].includes(p.route))return -1;if(k===0)return 0;if(p.route==='mix')return -1;return k===1?0:k===2?1:3}
+let kitChosen=false;
+$('kit').onchange=()=>{let v=$('kit').value;if(locked()){$('kit').value=p.kit;return}kitChosen=true;edit(()=>p.kit=v)};
+$('route').onchange=()=>{let r=$('route').value;if(['dual','solo'].includes(r)&&!fm){$('route').value=p.route;msg('Seleziona prima la porta FM-1.');return}if(!['mac','solo'].includes(r)&&!out){$('route').value=p.route;msg('Prima premi Collega MIDI e scegli la porta di Orchid.');return}edit(()=>p.route=r);msg($('routeInfo').textContent)};
+$('kitTest').onclick=()=>probe(3);
+function baseNote(){return 33+(names.indexOf(p.ch[0].match(/^[A-G]#?/)[0])+3)%12}
+function syncControls(){
+if(['solo','dual'].includes(p.route)&&!fm)p.route=out?'orchid':'mac';
+if(!out&&p.route!=='solo')p.route='mac';
+routes();
+$('collection').value=library.findIndex(([,c,b])=>p.ch.join(' ')===c&&p.bpm===b);
+$('route').value=p.route;$('kit').value=p.kit;$('tone').disabled=portFor(1)>=0;
+$('routeInfo').textContent=['dual','solo'].includes(p.route)?'FM-1 · '+$('part').selectedOptions[0].text+' CH '+$('fmCh').value+' / '+(p.route==='dual'?'Altre tracce su Orchid · '+(p.kit==='mac'?'batteria e click':'kit CH 4 · click')+' sul Mac':'Altre tracce e click sul Mac'):p.route==='orchid'?'Orchid · Accordi e melodia CH 1 / basso CH 2'+(p.kit==='mac'?'. Batteria e click sul Mac.':' / kit CH 4. Click sul Mac. WAV e 808 esclusi.'):p.route==='mix'?'Orchid · Accordi CH 1   /   Mac · Melodia, 808, batteria e click':'Mac · Mix completo in cuffia con 808 e batteria personalizzabile.';
+for(let i=0;i<3;i++)$('fileName'+i).textContent=p.samples[i]?.name||'Interno';
+for(let k of ['dur','drive','punch'])$(k).value=p[k];plot()}
+function emitBuffer(buf,t,vol){
+let src=ctx.createBufferSource(),amp=ctx.createGain();src.buffer=buf;amp.gain.value=vol;
+src.connect(amp).connect(bus);src.start(t)}
+function subData(n,d,sr){
+let length=Math.min(d,p.dur/1000),a=new Float32Array(Math.ceil(sr*length)),f=440*2**((n-69)/12),amount=1+p.drive*.058;
+for(let i=0;i<a.length;i++){
+let t=i/sr,phase=2*Math.PI*f*(t+.00045*p.punch*(1-Math.exp(-t/.024)));
+let envelope=Math.min(1,t/.003,Math.max(0,(length-t)/.042))*Math.exp(-2.25*t/(p.dur/1000));
+a[i]=.86*Math.tanh(amount*Math.sin(phase))*envelope}
+return a}
+function subBuffer(n,d){let a=subData(n,d,ctx.sampleRate),buf=ctx.createBuffer(1,a.length,ctx.sampleRate);buf.copyToChannel(a,0);return buf}
+function plot(){
+for(let k of ['dur','drive','punch'])$(k+'V').value=p[k]+(k==='dur'?' ms':'%');
+let n=baseNote(),a=subData(n,3,8000),g=$('wave').getContext('2d');
+$('root').textContent=names[n%12]+(Math.floor(n/12)-1)+' · '+(440*2**((n-69)/12)).toFixed(1)+' Hz';
+g.clearRect(0,0,960,110);g.strokeStyle='#5de1c7';g.lineWidth=2;g.beginPath();
+for(let x=0;x<960;x++)g.lineTo(x,55-a[Math.floor(x*a.length/960)]*57);g.stroke()}
+for(let k of ['dur','drive','punch']){
+$(k).oninput=()=>{p[k]=+$(k).value;plot()};
+$(k).onchange=()=>{if(portFor(2)>=0)msg('L’808 è sul Mac. Seleziona Tutto sul Mac per usarlo al posto del basso Orchid.')}}
+$('listen').onclick=()=>{initAudio();emitBuffer(subBuffer(baseNote(),3),ctx.currentTime+.02,.6);msg('808 in anteprima sul Mac · '+$('root').textContent)};
+$('bounce').onclick=()=>{
+let a=subData(baseNote(),3,44100),u=new Uint8Array(44+a.length*2),v=new DataView(u.buffer);
+function tag(i,s){u.set(new TextEncoder().encode(s),i)}
+tag(0,'RIFF');v.setUint32(4,u.length-8,true);tag(8,'WAVEfmt ');v.setUint32(16,16,true);
+v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,44100,true);v.setUint32(28,88200,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,a.length*2,true);
+a.forEach((val,i)=>v.setInt16(44+i*2,Math.round(32767*val),true));download(u,'wav','audio/wav')};
+async function decode(name,data){
+let raw=atob(data);if(raw.slice(0,4)!=='RIFF'||raw.slice(8,12)!=='WAVE')throw Error();
+let audio=await ctx.decodeAudioData(Uint8Array.from(raw,c=>c.charCodeAt(0)).buffer);
+if(audio.duration>10||audio.numberOfChannels>2)throw Error();return {name,data,audio}}
+for(let i=0;i<3;i++){
+let row=document.createElement('div');row.className='row';
+row.innerHTML='<button class="pad" style="color:'+colors[3+i]+'">▶ '+labels[3+i]+'</button><small id="fileName'+i+'"></small><button id="load'+i+'">+ WAV</button><button aria-label="Rimuovi '+labels[3+i]+'">×</button><input hidden type=file accept=".wav,audio/wav" id="wav'+i+'">';
+$('pads').append(row);let [pad,name,load,remove,input]=row.children;
+pad.onclick=()=>{initAudio();voice({k:i+3,n:36,v:95},ctx.currentTime+.02,.2);msg('Anteprima sul Mac · '+labels[i+3])};
+load.onclick=()=>input.click();remove.onclick=()=>edit(()=>p.samples[i]=null);
+input.onchange=async()=>{let file=input.files[0];if(!file)return;input.value='';
+try{if(file.size>5000000)throw Error();initAudio();let buf=new Uint8Array(await file.arrayBuffer()),raw='';
+for(let j=0;j<buf.length;j+=16384)raw+=String.fromCharCode(...buf.subarray(j,j+16384));
+let sample=await decode(file.name,btoa(raw));
+edit(()=>{p.samples[i]=sample;p.route='mac'});msg('WAV pronto · '+file.name+' · Uscita impostata sul Mac. Salva il progetto per conservarlo.')}
+catch{msg('File non caricato. Scegli un WAV mono o stereo fino a 10 secondi e 5 MB.')}}}
+
+const PRE=.25,POST=.4,HEAD=.03,TAIL=.2;
+// Builds the seamless loop: the sound just before bar 1 leads into the end, the sound after bar 4 rings over the start
+function makeLoop(raw,sr,bpm,ms){
+ let n=Math.round(sr*960/bpm),base=Math.round(PRE*sr)+Math.round(ms*sr/1000),head=Math.round(HEAD*sr),tail=Math.round(TAIL*sr),out=ctx.createBuffer(2,n,sr);
+ raw.forEach((d,c)=>{let a=d.slice(base,base+n);
+  for(let m=0;m<tail;m++)a[m]+=(d[base+n+m]||0)*(1-m/tail);
+  for(let m=n-head;m<n;m++)a[m]+=d[base+m-n]*(m-n+head)/head;
+  out.copyToChannel(a,c)});
+ return out}
+function autoAlign(){let inp=sources[0]?.stream.getAudioTracks()[0].getSettings().latency||0;
+ return Math.max(0,Math.min(120,Math.round(1000*((ctx.outputLatency||0)+(ctx.baseLatency||0)+inp))))}
+let sources=[null,null],takeNode,loopGain,recording=false,arming=false,workletReady,rafMeter,sessionID=0;
+let held=null;
+const rawAudio={echoCancellation:false,autoGainControl:false,noiseSuppression:false,channelCount:{ideal:2},latency:{ideal:.005}};
+const heldId=()=>held?(held.getAudioTracks()[0].getSettings().deviceId||'live'):null;
+function dropHeld(){held?.getTracks().forEach(t=>t.stop());held=null}
+const tell=t=>$('info').textContent=t, controls=k=>$(k);
+const processor=`
+class Tape extends AudioWorkletProcessor {
+ constructor(o){
+  super();Object.assign(this,o.processorOptions);
+  this.port.onmessage=()=>this.dead=true;
+  let len=this.pre+this.n+this.post;this.data=[new Float32Array(len),new Float32Array(len)];this.peak=0;this.sent=false
+ }
+ process(inputs,outputs){
+  if(this.dead)return false;let src=inputs[0],dest=outputs[0],{n,pre,post,shift,head,tail}=this,base=pre+shift;
+  for(let j=0;j<dest[0].length;j++){
+   let i=currentFrame+j-this.at;if(i<-pre)continue;
+   if(i<n+post)for(let c=0;c<2;c++){
+    let val=(src[c]||src[0])?.[j]||0;this.data[c][pre+i]=val;
+    if(i>=0&&i<n)this.peak=Math.max(this.peak,Math.abs(val))}
+   else if(!this.sent){this.sent=true;this.port.postMessage({raw:this.data,peak:this.peak})}
+   if(i>=n&&this.peak>.00001){
+    let m=(i-n)%n,first=i<2*n;
+    for(let c=0;c<2;c++){let d=this.data[c],v=d[base+m];
+     if(first&&m<96)v*=m/96;
+     if(!first&&m<tail)v+=d[base+n+m]*(1-m/tail);
+     if(m>=n-head)v+=d[base+m-n]*(m-n+head)/head;
+     dest[c][j]=v}}
+  }
+  return true
+ }
+}
+registerProcessor('v12-tape',Tape)`;
+function installRecorder(){
+ if(!workletReady){let url='data:text/javascript;charset=utf-8,'+encodeURIComponent(processor);
+ workletReady=ctx.audioWorklet.addModule(url).finally(()=>URL.revokeObjectURL(url)).catch(e=>{workletReady=null;throw e})}
+ return workletReady}
+function release(i){
+ let s=sources[i];sources[i]=null;
+ if(s){s.stream.getTracks().forEach(t=>t.stop());s.src.disconnect();s.mon.disconnect();s.an.disconnect()}
+ $('mon'+i).checked=false;$('mon'+i).disabled=true;$('meter'+i).value=0;$('input'+i).value='';
+ $('record').disabled=!sources[0]||recording||arming
+}
+function shutdown(){sessionID++;dropHeld();stop();release(0);release(1);cancelAnimationFrame(rafMeter);tell('Ingressi chiusi. Il loop resta disponibile.')}
+function levels(){
+ for(let i=0;i<2;i++){let s=sources[i];if(!s)continue;
+ s.an.getFloatTimeDomainData(s.samples);let pk=0;
+ for(let x of s.samples)pk=Math.max(pk,Math.abs(x));
+ $('meter'+i).value=Math.max(0,1+20*Math.log10(pk+.00001)/60)}
+ rafMeter=requestAnimationFrame(levels)}
+function monitor(i){
+ let s=sources[i];if(s)s.mon.gain.setTargetAtTime($('mon'+i).checked?+$('vol'+i).value/100:0,ctx.currentTime,.008)}
+for(let i=0;i<2;i++){
+ let div=document.createElement('div');div.className='row source';
+ div.innerHTML='<b>'+(i?'AUX · FM-1':'REC · Orchid')+'</b><select disabled aria-label="Ingresso '+(i+1)+'" id=input'+i+'><option value="">Nessun ingresso</option></select><meter id=meter'+i+' min=0 max=1 low=.05 high=.94 optimum=.7 value=0></meter><label><input type=checkbox disabled id=mon'+i+'> Monitor</label><label>Livello <input type=range min=0 max=100 value=45 id=vol'+i+'></label>';
+ $('ins').append(div);$('vol'+i).oninput=$('mon'+i).onchange=()=>monitor(i);
+ $('input'+i).onchange=async()=>{
+  let sel=$('input'+i),id=sel.value,token=sessionID;
+  if(id&&id===sources[1-i]?.id){sel.value=sources[i]?.id||'';tell('Scegli un ingresso diverso per ogni riga.');return}
+  stop();release(i);sel.value=id;if(!id){tell('Ingresso scollegato.');return}
+  initAudio();sel.disabled=true;
+  try{
+   let stream;if(held&&heldId()===id){stream=held;held=null}else stream=await navigator.mediaDevices.getUserMedia({audio:{...rawAudio,deviceId:{exact:id}}});
+   if(token!==sessionID){stream.getTracks().forEach(t=>t.stop());return}
+   let src=ctx.createMediaStreamSource(stream),mon=ctx.createGain(),an=ctx.createAnalyser();an.fftSize=2048;
+   mon.gain.value=0;src.connect(mon).connect(ctx.destination);src.connect(an);
+   sources[i]={id,src,mon,an,stream,samples:new Float32Array(an.fftSize)};
+   stream.getAudioTracks()[0].onended=()=>{if(sources[i]?.stream===stream){stop();release(i);tell('Ingresso perso. Premi Attiva audio USB per aggiornare le porte.')}};
+   $('mon'+i).disabled=false;$('record').disabled=!sources[0];dropHeld();
+   cancelAnimationFrame(rafMeter);levels();tell('Suona un tasto e controlla la barra. Attiva Monitor con le cuffie collegate al Mac.')
+  }catch(e){release(i);tell(audioError(e))}
+  finally{sel.disabled=false}
+ }
+}
+function audioError(e){
+ let n=e?.name||'Errore',sys=/system/i.test(e?.message||'');
+ if(window!==window.top)return 'Sei nell’anteprima: qui l’audio è bloccato. Scarica il file e aprilo in Chrome sul Mac. ['+n+']';
+ if(n==='NotAllowedError')return (sys?'macOS blocca il microfono per Chrome. Attiva Google Chrome in Privacy e sicurezza → Microfono, poi chiudi e riapri Chrome.':'Chrome ha il microfono bloccato per questa pagina. Consenti il microfono dalle informazioni sul sito, accanto all’indirizzo, e ricarica.')+' ['+n+']';
+ if(n==='NotFoundError')return 'Chrome non trova ingressi audio. Chiudi e riapri Chrome con Orchid già acceso e collegato. ['+n+']';
+ if(n==='NotReadableError')return 'Ingresso occupato o non apribile. Chiudi FL Studio, QuickTime e altre app audio, poi riprova. ['+n+']';
+ return 'Ingresso non disponibile. ['+n+'] '+(e?.message||'')}
+async function fillInputs(){
+ let ds=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==='audioinput'&&x.deviceId&&!['default','communications'].includes(x.deviceId)).map(x=>({id:x.deviceId,label:x.label}));
+ // the open streams are always valid choices, even when Chrome hides the device list
+ for(let st of [held,sources[0]?.stream,sources[1]?.stream]){if(!st)continue;
+  let t=st.getAudioTracks()[0],id=st===held?heldId():sources.find(x=>x?.stream===st).id;
+  let same=ds.find(x=>x.id===id);
+  if(same)same.label=same.label||t.label;else ds.push({id,label:t.label||'Ingresso audio'})}
+ for(let i=0;i<2;i++){let sel=$('input'+i);sel.replaceChildren(new Option('Seleziona ingresso',''),...ds.map((x,k)=>new Option(x.label||'Audio '+(k+1),x.id)));sel.disabled=!ds.length;sel.value=sources[i]?.id||''}
+ return ds}
+let audioReady=false;
+const isOrchid=x=>/orchid|telepathic/i.test(x.label),isFM=x=>/felucca|h(ü|u|u\u0308)gelton|fm-?\s?1|m-?vave|vittoria|v12/i.test(x.label);
+function listen(i){if(sources[i]){$('mon'+i).checked=true;monitor(i)}}
+async function findFM(ds){
+ if(sources[1])return true;
+ let d=ds.find(x=>isFM(x)&&x.id!==sources[0]?.id);if(!d)return false;
+ let run=running;if(run)return false;
+ $('input1').value=d.id;await $('input1').onchange();if(!sources[1])return false;listen(1);return true}
+$('audio').onclick=async()=>{
+ initAudio();let token=sessionID,fail=null;$('audio').disabled=true;
+ try{
+  if(!navigator.mediaDevices?.getUserMedia)throw Error('Questo browser non offre l’ingresso audio. Usa Chrome sul Mac.');
+  if(!sources[0]&&!held)try{
+   let st=await navigator.mediaDevices.getUserMedia({audio:rawAudio});
+   if(token!==sessionID){st.getTracks().forEach(t=>t.stop());return}held=st}catch(e){fail=e}
+  // keep the stream open while reading the list: a file page may lose access as soon as it closes
+  let ds=await fillInputs();if(token!==sessionID)return;
+  if(!ds.length){tell(audioError(fail||{name:'ListaVuota',message:'Chrome non mostra dispositivi.'}));return}
+  audioReady=true;
+  if(!sources[0]){
+   let isO=isOrchid,pick=ds.find(x=>x.id===heldId()&&isO(x))||ds.find(isO)||(ds.length===1?ds[0]:null);
+   if(pick&&sources[1]?.id!==pick.id){$('input0').value=pick.id;await $('input0').onchange();
+    if(sources[0]&&isO(pick)){listen(0);ds=await fillInputs();let f=await findFM(ds);tell('Orchid in cuffia. '+(f?'FM-1 in cuffia su AUX.':'FM-1 non trovato. Ingressi visti: '+ds.map(x=>x.label||'senza nome').join(' · ')));return}
+    if(sources[0])tell('Ingresso aperto: '+(pick.label||'senza nome')+'. Se non è Orchid, sceglilo come microfono nelle impostazioni di Chrome e riprova.');
+    return}}
+  let f=await findFM(ds);tell(sources[0]?'Ingressi aggiornati. '+(f?'FM-1 su AUX.':'FM-1 non trovato tra gli ingressi: '+ds.map(x=>x.label||'senza nome').join(' · ')):'Ingressi trovati: '+ds.map(x=>x.label||'senza nome').join(' · ')+'. Scegli Orchid in REC.')
+ }catch(e){tell(audioError(e))}finally{$('audio').disabled=false}
+};
+navigator.mediaDevices?.addEventListener?.('devicechange',()=>{if(audioReady&&!recording&&!arming)fillInputs().catch(()=>{})});
+$('closeAudio').onclick=shutdown;
+function cutTape(){
+ arming=false;recording=false;
+ if(takeNode){
+  if(takeNode.port){takeNode.port.postMessage('stop');takeNode.port.onmessage=null;takeNode.port.close();try{sources[0]?.src.disconnect(takeNode)}catch{}}
+  else try{takeNode.stop()}catch{}
+  takeNode.disconnect();takeNode=null
+ }
+ loopGain?.disconnect();loopGain=null;
+ $('needle').hidden=true;$('phase').textContent='FERMO';$('record').disabled=!sources[0];$('record').textContent='● Registra 4 battute';
+ $('record').classList.remove('hot')
+}
+function loopVolume(){if(loopGain)loopGain.gain.setTargetAtTime(p.silent?0:+$('tlvl').value/100,ctx.currentTime,.01)}
+$('tlvl').oninput=loopVolume;
+$('audMute').onclick=()=>{p.silent=!p.silent;loopVolume();$('audMute').textContent=p.silent?'Loop OFF':'Loop ON'};
+$('back').onchange=()=>{if(locked()){$('back').value=p.back;return}p.back=$('back').value};
+function waveForm(){
+ let t=p.tape,g=$('scope').getContext('2d');g.clearRect(0,0,1600,100);
+ for(let i=0;i<16;i++){g.fillStyle=i%4?'#212a31':'#39444a';g.fillRect(i*100,0,2,100)}
+ g.fillStyle='#4b545b';g.fillRect(0,50,1600,1);
+ if(t){let a=t.audio.getChannelData(0),b=t.audio.getChannelData(1);g.fillStyle='#ccff4b';
+ for(let x=0;x<1600;x+=2){let peak=0;for(let j=Math.floor(x*a.length/1600);j<(x+2)*a.length/1600;j++)peak=Math.max(peak,Math.abs(a[j]),Math.abs(b[j]));g.fillRect(x,50-peak*49,2,Math.max(1,98*peak))}}
+ for(let id of ['tplay','drop','wavout','audMute'])$(id).disabled=!t;
+ $('align').disabled=!t?.raw;$('align').value=t?.ms||0;$('alignV').value=(t?.ms||0)+' ms';
+ $('back').value=p.back;$('audMute').textContent=p.silent?'Loop OFF':'Loop ON';
+ $('tplay').textContent=t?'▶ Loop · '+t.bpm+' BPM':'▶ Loop';
+ if(t&&p.bpm!==t.bpm)tell('Il loop resta a '+t.bpm+' BPM. Premi Loop per ripristinare il suo tempo originale.')
+}
+function tapeSource(at,offset=0){
+ let src=ctx.createBufferSource(),g=ctx.createGain();src.buffer=p.tape.audio;src.loop=true;
+ g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(1,at+.004);src.connect(g).connect(loopGain);src.start(at,offset);src.fader=g;return src}
+function swapTape(){
+ if(!running||!loopGain||!takeNode||!p.tape)return;
+ let at=ctx.currentTime+.03,len=p.tape.audio.duration,prev=takeNode;
+ if(at<start+(prev.port?len:0))return;
+ let next=tapeSource(at,(at-start)%len);
+ if(prev.port){prev.port.onmessage=null;setTimeout(()=>{prev.port.postMessage('stop');try{sources[0]?.src.disconnect(prev)}catch{}prev.disconnect()},34)}
+ else{prev.fader.gain.setValueAtTime(1,at);prev.fader.gain.linearRampToValueAtTime(0,at+.004);prev.stop(at+.01)}
+ takeNode=next}
+function setupTape(rec,at){
+ if(!rec&&!p.tape)return;
+ loopGain=ctx.createGain();loopGain.gain.value=p.silent?0:+$('tlvl').value/100;loopGain.connect(ctx.destination);
+ if(!rec){takeNode=tapeSource(at);return}
+ let sr=ctx.sampleRate,n=Math.round(sr*960/p.bpm),stamp=generation,ms=autoAlign(),S=x=>Math.round(x*sr);
+ takeNode=new AudioWorkletNode(ctx,'v12-tape',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],processorOptions:{at:Math.round(at*sr),n,pre:S(PRE),post:S(POST),shift:S(ms/1000),head:S(HEAD),tail:S(TAIL)}});
+ sources[0].src.connect(takeNode);takeNode.connect(loopGain);
+ takeNode.port.onmessage=({data})=>{
+  if(stamp!==generation)return;
+  if(data.peak<=.00001){stop();tell('Registrazione muta. Controlla il livello USB sull’Orchid e la barra REC. La traccia precedente è intatta.');return}
+  old=copy(p);p.tape={audio:makeLoop(data.raw,sr,p.bpm,ms),bpm:p.bpm,raw:data.raw,sr,ms};p.silent=false;p.back='off';recording=false;loopVolume();draw();
+  $('record').disabled=false;$('record').classList.remove('hot');$('record').textContent='● Nuova take';
+  tell('Loop attivo. Cambia SOUND e suona sopra, oppure premi Tutti insieme per aggiungere gli strumenti.');
+  msg('Ascolto in cuffia · Solo loop + live')
+ }
+}
+$('align').oninput=()=>$('alignV').value=$('align').value+' ms';
+$('align').onchange=()=>{let t=p.tape;if(!t?.raw||locked())return;let ms=+$('align').value;
+ p.tape={...t,ms,audio:makeLoop(t.raw,t.sr,t.bpm,ms)};swapTape();waveForm()};
+function displayTape(){
+ if(!recording&&!p.tape)return;
+ let dt=ctx.currentTime-start,beat=60/p.bpm;
+ $('needle').hidden=dt<0;
+ if(dt>=0)$('needle').style.left=(100*((dt/(16*beat))%1))+'%';
+ $('phase').textContent=dt<0?(recording?'CONTA '+Math.min(4,Math.ceil(-dt/beat)):'PRONTO'):(recording&&dt<16*beat?'● REC ':'LOOP ')+(1+Math.floor(dt/(4*beat))%4)+'/4'
+}
+$('record').onclick=async()=>{
+ if(!sources[0]||recording||arming)return;
+ stop();let g=generation;arming=true;$('record').disabled=true;
+ try{
+  initAudio();await ctx.resume();await installRecorder();if(g!==generation)return;
+  arming=false;recording=true;$('record').classList.add('hot');$('record').textContent='● REC';tell('Dopo i quattro click, suona per quattro battute. Stop annulla la nuova take.');
+  play(true)
+ }catch(e){if(g===generation){stop();tell('Registratore non disponibile. Apri il file scaricato direttamente in Chrome aggiornato. '+e.message)}}
+};
+$('tstop').onclick=()=>{$('stop').click();tell(p.tape?'Loop fermo. Premi Loop per ripartire.':'Registrazione ferma.')};
+$('tplay').onclick=()=>{if(!p.tape)return;stop();p.bpm=p.tape.bpm;p.silent=false;draw();play()};
+$('drop').onclick=()=>{if(!p.tape)return;stop();edit(()=>{p.tape=null;p.silent=false;p.back='off'});tell('Loop rimosso. Indietro recupera l’ultima take.')};
+function pcm(a){
+ let n=a.length,u=new Uint8Array(44+n*4),dv=new DataView(u.buffer),tag=(i,s)=>u.set(new TextEncoder().encode(s),i);
+ tag(0,'RIFF');tag(8,'WAVEfmt ');tag(36,'data');
+ for(let [off,val] of [[4,u.length-8],[16,16],[24,a.sampleRate],[28,a.sampleRate*4],[40,n*4]])dv.setUint32(off,val,true);
+ for(let [off,val] of [[20,1],[22,2],[32,4],[34,16]])dv.setUint16(off,val,true);
+ for(let c=0;c<2;c++){let x=a.getChannelData(c);for(let i=0;i<n;i++)dv.setInt16(44+4*i+2*c,Math.round(32767*Math.max(-1,Math.min(1,x[i]))),true)}
+ return u
+}
+function b64(u){let parts=[];for(let i=0;i<u.length;i+=24576)parts.push(btoa(String.fromCharCode(...u.subarray(i,i+24576))));return parts.join('')}
+function serializeTape(t){if(!t)return null;let o={bpm:t.bpm,data:b64(pcm(t.audio))};
+ if(t.raw){let a=ctx.createBuffer(2,t.raw[0].length,t.sr);t.raw.forEach((d,c)=>a.copyToChannel(d,c));o.raw=b64(pcm(a));o.ms=t.ms}
+ return o}
+async function loadTape(t){
+ if(!t)return null;if(typeof t.data!=='string'||t.data.length>24000000||!Number.isInteger(t.bpm)||t.bpm<50||t.bpm>210)throw Error();
+ let read=x=>ctx.decodeAudioData(Uint8Array.from(atob(x),c=>c.charCodeAt(0)).buffer),a=await read(t.data);
+ if(a.numberOfChannels!==2||Math.abs(a.duration-960/t.bpm)>.001)throw Error();
+ let o={audio:a,bpm:t.bpm};
+ if(typeof t.raw==='string'&&t.raw.length<24000000&&Number.isInteger(t.ms)&&t.ms>=-100&&t.ms<=150){
+  let w=await read(t.raw);if(w.numberOfChannels===2&&Math.abs(w.duration-960/t.bpm-PRE-POST)<.001)Object.assign(o,{raw:[w.getChannelData(0),w.getChannelData(1)],sr:w.sampleRate,ms:t.ms})}
+ return o
+}
+$('wavout').onclick=()=>{if(p.tape)download(pcm(p.tape.audio),'wav','audio/wav','VITTORIA-Loop-'+p.tape.bpm)};
+
+p=drums(initial());draw();
+</script></html>
