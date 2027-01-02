@@ -13,7 +13,7 @@
 @media(max-width:820px){#rack{grid-template-columns:minmax(0,1fr)}#rack section{min-width:0}#ports{max-width:180px}}
 #studio{border-color:#44502f;background:linear-gradient(135deg,#1b2222,#121519)}.source{margin:6px 0}.source b{width:116px;font-size:14px}.source select{width:260px;max-width:100%}.source meter{flex:1;min-width:82px;height:20px}#studio input{accent-color:#cfff49;vertical-align:middle;padding:0;width:auto}#record{color:#ff9585;border-color:#a34d46}#record.hot{background:#f56b62;color:black;opacity:1}#phase{color:#d0ff43;font:700 15px monospace}#scope{height:60px}#needle{position:absolute;top:0;bottom:0;width:2px;background:white}#info{flex:1;min-width:170px}#studio label{white-space:nowrap}
 </style>
-<main><header><b class=logo><i>◢◢</i> VITTORIA</b><small>V12 / PRODUCER &nbsp; 3.8</small><button id=connect class=push>Collega MIDI</button><select id=ports aria-label="Uscita MIDI"><option value="">Orchid · scegli porta</option></select><button id=test disabled>Prova nota</button><button id="low" disabled>Prova basso</button></header>
+<main><header><b class=logo><i>◢◢</i> VITTORIA</b><small>V12 / PRODUCER &nbsp; 3.9</small><button id=connect class=push>Collega MIDI</button><select id=ports aria-label="Uscita MIDI"><option value="">Orchid · scegli porta</option></select><button id=test disabled>Prova nota</button><button id="low" disabled>Prova basso</button></header>
 <h1>ORCHID <i>× FM-1</i></h1><section id=studio>
 <div class=row><h2 style="margin:0"><i>V12</i> &nbsp;AUDIO LOOP</h2><small>04 BATTUTE &nbsp; / &nbsp; STEREO</small>
 <button class=push id=audio>Attiva audio USB</button><button id=closeAudio>Chiudi ingressi</button></div>
@@ -50,7 +50,7 @@
 <label class=push>USCITA <select id=route><option value=dual>Tutti gli strumenti</option><option value=solo>FM-1 / OP-1 + Mac</option><option value=mac>Tutto sul Mac</option><option value=orchid>Tutto su Orchid</option><option value=mix>Orchid + Mac</option></select></label>
 <button id=kitTest disabled>Prova batteria</button></div>
 <div class=row><input id=prompt aria-label="Idea musicale" value="Trap cupa, campane e basso profondo a 130 BPM"><button id=generate class=go>Genera giro</button><button id=vary>↻ Variazione</button><button id=undo disabled>Indietro</button></div>
-<div class=row style="margin-top:12px"><label><input id=ai type=checkbox> IA locale di Chrome (opzionale)</label><small id=mode>Generatore a regole · offline</small></div>
+<div class=row style="margin-top:12px"><button id=aiOn>Attiva IA di Chrome</button><label><input id=ai type=checkbox disabled> Usa IA</label><small id=mode>Generatore a regole · offline</small></div>
 <section><div class=row><button id=play class=go>▶︎ Suona</button><button id=stop>■ Stop</button><span id=pos>01.1</span><label><input id=bpm type=number min=50 max=210 value=130> BPM</label><button id=click>Click OFF</button><label class=push>Melodia <select id=tone><option>Campane</option><option>Pluck</option><option>Lead</option></select></label><button id=panic style="color:#ff9986">Silenzia tutto</button></div>
 <small id=routeInfo></small><div class=scroll><div id=board></div></div>
 <footer style="margin-top:13px">Premi un nome per escludere la traccia. Clicca i quadratini per scrivere la batteria.<span class=push>4/4 &nbsp; • &nbsp; 16 passi per battuta</span></footer></section>
@@ -73,7 +73,7 @@
 <p><b>Tutto sul Mac</b> permette di sentire il mix completo dalle cuffie del Mac. In <b>Orchid + Mac</b> solo gli accordi escono da Orchid. Tutti gli altri suoni escono dal Mac. I WAV e il sintetizzatore 808 restano nel browser. Caricare un WAV passa automaticamente a Tutto sul Mac. Il salvataggio JSON include anche i campioni. L’esportazione 808 genera una nota WAV sulla fondamentale del primo accordo. La linea di basso segue tutti gli accordi. Durata imposta la coda massima, Attacco regola la discesa iniziale di intonazione.</p>
 <p>La libreria cambia accordi, tempo e melodia conservando il ritmo programmato. Il sequencer non invia clock né attiva il looper hardware. Tieni la scheda visibile. Spazio avvia o ferma, Esc interrompe le note.</p>
 <p>Genera giro interpreta parole come cupo, epico, luminoso, malinconico, minimale, veloce, pluck, campane, lead e un valore BPM. Scrivi quattro accordi come Am F G Em per fissarli. Variazione conserva gli accordi e riscrive melodia, basso e batteria. Le modifiche riavviano il giro. Indietro recupera l’ultima modifica musicale.</p>
-<p>L’IA opzionale usa il modello integrato di Chrome per scegliere gli accordi e lo stile. Se non disponibile, restano le regole locali. Il primo uso può richiedere un download del modello. Nessuna chiave API. Evita di inserire informazioni personali.</p>
+<p>Attiva IA di Chrome usa il modello integrato nel browser per scegliere accordi e stile dalla tua frase. Serve Chrome 148 o più recente e un computer abbastanza potente. La prima volta scarica il modello. Se non può partire, la pagina dice il motivo e resta il generatore a regole, che riconosce umore e tonalità, per esempio “cupa in Re minore 140 BPM”, e cambia giro a ogni pressione. Nessuna chiave API.</p>
 <p>I progetti della versione 1 sono compatibili. Il MIDI usa i canali FL della versione 1 e contiene solo note e tempo. Esporta MIDI include solo le tracce attive, senza click, per quattro battute. Trascina il .mid in FL Studio e assegna i suoni. La batteria usa le note GM 36, 39 e 42. Per ricreare i timbri dell’Orchid registra a parte la sua uscita audio.</p></details></main>
 <script>
 'use strict';
@@ -289,23 +289,76 @@ setTimeout(()=>{if(g===generation)pending.delete(key)},1300);
 msg('Porta aperta · '+port.name+' · La inviato sul canale '+(c+1)+' · Ascolta Orchid, non il Mac.');
 }catch(err){if(g===generation){stop();msg('Errore MIDI su '+port.name+' · '+err.message)}}}
 $('test').onclick=()=>probe(0);$('low').onclick=()=>probe(1);
-const banks=[['Am','F','G','Em'],['Am','Em','Dm','E'],['Dm','A#','F','C'],['C','G','Am','F'],['Em','Cmaj7','Am7','Bm']];
+// moods: words that call them, progressions in A minor / C, timbre, density
+const moods=[
+ ['dark|cup|scur|nott|oscur|mister|tenebr|drill|horror',['Am Em Dm E','Am F Dm E','Am A#  F E','Am Dm F E','Am D#  Dm E'],0,1],
+ ['malin|nostalg|trist|piog|pioggia|lacrim|rimpiant|sad|emo',['Am F C G','Am Em F C','Dm Am F G','Fmaj7 Em7 Am7 G','Am G F Em'],0,0],
+ ['lumin|felic|sole|estat|solar|happy|allegr',['C G Am F','F G Em Am','C Am F G','F C G Am'],1,1],
+ ['epic|cinema|trionf|vittor|guerr|gladiator',['Am F C G','Dm A# F C','Am C G D','Am G F E','F G Am C'],2,1],
+ ['romant|amor|dolce|love|soul|rnb|r&b',['Fmaj7 Em7 Dm7 Cmaj7','Dm7 G7 Cmaj7 Am7','Cmaj7 Am7 Dm7 G7','Am7 Dm7 Gm7 C7'],0,0],
+ ['lofi|lo-fi|jazz|chill|relax|fumos',['Dm7 G7 Cmaj7 A7','Am7 D7 Gmaj7 Cmaj7','Fmaj7 Fm7 Em7 A7','Em7 A7 Dm7 G7'],1,0],
+ ['aggress|rabbia|cattiv|rage|hard|violent|sangue',['Am Am A# A#','Em F Em D#','Am Am F E','Dm D# Dm A'],2,2],
+ ['racing|veloc|corsa|motor|autostrad|turbo|fast',['Em C Am D','Am G F G','Em G D C','Am C D F'],2,2],
+ ['spazi|cosm|eter|sogn|dream|ambient|space',['Fmaj7 Am7 Cmaj7 Em7','Am7 Cmaj7 Gmaj7 D','Cmaj7 Em7 Fmaj7 Fm7'],0,0],
+ ['house|dance|club|festa|party',['Am7 Em7 Fmaj7 G','Dm7 Am7 Em7 Am7','Fm7 Cm7 A#m7 C7'],1,2],
+ ['latin|reggaet|dembow|araba|orient|flamenc',['Am G F E','Dm C A# A','Em F Em F','Am E Am E'],1,1]];
+const plain=['Am F G Em','Am Em Dm Em','Am F C G','Dm Am C Em','Em C Am D'];
+const KEYS={do:0,re:2,mi:4,fa:5,sol:7,la:9,si:11,c:0,d:2,e:4,f:5,g:7,a:9,b:11};
+let lastPick='';
+function shiftChord(c,n){let [,a,b]=c.match(/^([A-G]#?)(.*)$/);return names[(names.indexOf(a)+n+12)%12]+b}
+function rules(txt){
+ let s=txt.toLowerCase(),m=moods.find(([w])=>new RegExp(w).test(s)),list=m?m[1]:plain,pick,n=0;
+ do pick=list[Math.floor(Math.random()*list.length)];while(pick===lastPick&&list.length>1&&n++<9);lastPick=pick;
+ let ch=pick.trim().split(/\s+/),k=s.match(/\b(?:in|tonalit\S*(?:\s+di)?)\s+(do|re|mi|fa|sol|la|si|[a-g])(#|\s?diesis|\s?bemolle|b)?(?:\s*(min\w*|magg?\w*|maj\w*|m)\b|(?=\s|$|,|\.))/);
+ if(k){let t=(KEYS[k[1]]+(k[2]?/b/.test(k[2])?11:1:0))%12,maj=/^ma/.test(k[3]||''),home=maj?0:9;ch=ch.map(c=>shiftChord(c,(t-home+12)%12))}
+ return {ch,key:!!k,tone:/pluck/.test(s)?1:/lead/.test(s)?2:/campan|bell/.test(s)?0:m?m[2]:0,busy:/minimal|lent|spazios/.test(s)?0:/veloc|fitto/.test(s)?2:m?m[3]:1}}
+// ---- Chrome's own model: switched on by its own button, always saying why it cannot
+let brain=null;
+const aiOpt={expectedInputs:[{type:'text',languages:['en']}],expectedOutputs:[{type:'text',languages:['en']}]};
+const aiSay=t=>$('mode').textContent=t;
+function aiReason(e){let n=e?.name||'Errore';
+ if(n==='NotAllowedError')return 'Chrome non ha permesso l’avvio. Premi di nuovo Attiva IA. ['+n+']';
+ if(n==='QuotaExceededError')return 'Spazio su disco o memoria insufficienti. ['+n+']';
+ if(n==='NetworkError')return 'Download interrotto: controlla la connessione e riprova. ['+n+']';
+ return 'IA non avviata. ['+n+'] '+(e?.message||'')}
+$('aiOn').onclick=async()=>{
+ if(typeof LanguageModel==='undefined'){aiSay('Questo Chrome non offre l’IA alle pagine web: serve Chrome 148 o più recente, su computer. Resta il generatore a regole.');return}
+ $('aiOn').disabled=true;
+ try{
+  let wait=LanguageModel.availability(aiOpt),state=await wait;
+  if(state==='unavailable'){aiSay('Chrome dice che l’IA non può girare su questo Mac. Di solito servono 22 GB liberi e 16 GB di RAM, o una scheda grafica con più di 4 GB. Resta il generatore a regole.');return}
+  aiSay(state==='available'?'Avvio dell’IA…':'Download del modello di Chrome… può richiedere diversi minuti, lascia aperta la pagina.');
+  brain?.destroy();
+  brain=await LanguageModel.create({...aiOpt,initialPrompts:[{role:'system',content:'You are a music producer. You turn a short brief, often in Italian, into a four-bar chord loop. Use sharps, never flats.'}],
+   monitor(m){m.addEventListener('downloadprogress',e=>aiSay('Download del modello di Chrome: '+Math.round(e.loaded*100)+'%'))}});
+  $('ai').disabled=false;$('ai').checked=true;$('aiOn').textContent='IA attiva ✓';aiSay('IA pronta · scrivi un’idea e premi Genera giro')
+ }catch(e){brain=null;aiSay(aiReason(e))}finally{$('aiOn').disabled=!!brain}};
+const FLAT={Db:'C#',Eb:'D#',Gb:'F#',Ab:'G#',Bb:'A#',Cb:'B',Fb:'E','E#':'F','B#':'C'};
+function cleanChord(c){
+ let m=String(c).trim().match(/^([A-Ga-g])([#b♯♭]?)\s*(.*)$/);if(!m)return null;
+ let root=m[1].toUpperCase()+m[2].replace('♯','#').replace('♭','b'),q=m[3].replace(/\/.*$/,'').trim();root=FLAT[root]||root;
+ q=/^(maj7|M7|ma7|Δ)/.test(q)?'maj7':/^(m7|min7|-7|mi7)/.test(q)?'m7':/^(m(?!aj)|min|-|dim|°)/.test(q)?'m':/^(7|9|13|dom)/.test(q)?'7':'';
+ return chords.includes(root+q)?root+q:null}
+const aiShape={type:'object',required:['chords','timbre','density'],additionalProperties:false,properties:{
+ chords:{type:'array',minItems:4,maxItems:4,items:{type:'string'}},timbre:{type:'integer',minimum:0,maximum:2},density:{type:'integer',minimum:0,maximum:2}}};
+async function aiGiro(txt){
+ let chat=await brain.clone();
+ try{for(let k=0;k<2;k++){
+  let ask='Brief: '+txt.slice(0,450)+'\nReturn JSON {"chords":[4 chords],"timbre":n,"density":n}. Chords like Am, F#m7, Cmaj7, G7. timbre: 0 bells, 1 pluck, 2 lead. density: 0 minimal, 1 normal, 2 busy. Match the mood and avoid clichés.';
+  let out=await chat.prompt(ask,{responseConstraint:aiShape}),a=null;
+  try{a=JSON.parse(out.slice(out.indexOf('{'),out.lastIndexOf('}')+1))}catch{}
+  let ch=Array.isArray(a?.chords)?a.chords.slice(0,4).map(cleanChord):[];
+  if(ch.length===4&&ch.every(Boolean))return {ch,tone:[0,1,2].includes(a.timbre)?a.timbre:0,busy:[0,1,2].includes(a.density)?a.density:1}}
+ throw Error('risposta non utilizzabile')}finally{chat.destroy()}}
 $('generate').onclick=async()=>{
-let txt=$('prompt').value.trim(),s=txt.toLowerCase(),bpm=+(s.match(/(\d{2,3})\s*bpm/)?.[1]||p.bpm),explicit=txt.split(/[\s,–—-]+/).filter(x=>chords.includes(x)),bank=/epic|cinema/.test(s)?2:/lumin|felic/.test(s)?3:/malin|nostalg/.test(s)?4:/dark|cup|scur/.test(s)?1:0,tone=/pluck/.test(s)?1:/lead/.test(s)?2:0,busy=/minimal|lent|spazios/.test(s)?0:/veloc|aggress|fitto/.test(s)?2:1;
-let chosen=banks[bank],used=false;
-if($('ai').checked){
-let session;$('generate').disabled=true;msg('Verifica del modello locale di Chrome…');
-try{
-let opt={expectedOutputs:[{type:'text',languages:['en']}]},state=await LanguageModel.availability(opt);
-if(state==='unavailable'||(state==='downloadable'&&!confirm('Chrome deve scaricare il modello IA sul Mac. Procedere?')))throw Error();
-msg('Preparazione IA locale…');session=await LanguageModel.create(opt);
-let reply=await session.prompt('Interpret this music brief. Return only a JSON array [chord1,chord2,chord3,chord4,timbre,density]. Choose four chord strings using uppercase roots and sharps, optional m, 7, m7, maj7. Timbre integer 0 bells 1 pluck 2 lead. Density integer 0 minimal 1 normal 2 busy. Brief: '+txt.slice(0,450));
-let a=JSON.parse(reply.match(/\[[^\]]+\]/)[0]);if(a.length!==6||!a.slice(0,4).every(c=>chords.includes(c))||!a.slice(4).every(n=>[0,1,2].includes(n)))throw Error();
-chosen=a.slice(0,4);tone=a[4];busy=a[5];used=true
-}catch{}finally{session?.destroy();$('generate').disabled=false}}
-$('mode').textContent=used?'IA locale + sequencer':$('ai').checked?'IA non utilizzata · regole locali':'Generatore a regole · offline';
-edit(()=>{Object.assign(p,{ch:explicit.length===4?explicit:chosen.slice(),prompt:txt,tone,busy,bpm:Math.min(210,Math.max(50,bpm)),seed:Math.floor(Math.random()*1e8)});drums(p)});
-msg(p.ch.join('   ·   ')+'   /   '+p.bpm+' BPM   /   '+$('mode').textContent)};
+ if(locked())return;
+ let txt=$('prompt').value.trim(),bpm=+(txt.match(/(\d{2,3})\s*bpm/i)?.[1]||p.bpm),explicit=txt.split(/[\s,–—-]+/).filter(x=>chords.includes(x)),g=rules(txt),how='Generatore a regole · offline';
+ if($('ai').checked&&brain){
+  $('generate').disabled=true;aiSay('L’IA sta scrivendo il giro…');
+  try{g=await aiGiro(txt);how='Giro scritto dall’IA di Chrome'}catch(e){how='IA: '+(e.message||e.name)+' · usato il generatore a regole'}finally{$('generate').disabled=false}}
+ aiSay(how);
+ edit(()=>{Object.assign(p,{ch:explicit.length===4?explicit:g.ch,prompt:txt,tone:g.tone,busy:g.busy,bpm:Math.min(210,Math.max(50,bpm)),seed:Math.floor(Math.random()*1e8)});drums(p)});
+ msg(p.ch.join('   ·   ')+'   /   '+p.bpm+' BPM   /   '+how)};
 function download(data,ext,type,stem){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=(stem||'VITTORIA-'+p.bpm+'-'+p.seed)+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
 $('save').onclick=()=>download(JSON.stringify({...p,tape:serializeTape(p.tape),samples:p.samples.map(s=>s?{name:s.name,data:s.data}:null)}),'json','application/json');
 $('open').onclick=()=>$('file').click();
