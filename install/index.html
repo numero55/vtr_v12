@@ -10,7 +10,7 @@ label{display:block;margin:12px 0;color:#eee}input{accent-color:#d0ff43;width:18
 #state{font-weight:bold;color:#d0ff43;min-height:26px}#state.bad{color:#ff8d7d}#more{min-height:24px}small{color:#98a2ad}
 </style>
 <main><div class=logo><i>◢◢</i> VITTORIA</div><h1>AGGIORNA <i>FM-1</i></h1>
-<p>Installa <b>VITTORIA V12 OS <span id=ver></span></b>: toglie il crepitio dall’audio USB.</p>
+<p>Installa <b>VITTORIA V12 OS <span id=ver></span></b>: filtri, 32 algoritmi FM, 12 suoni nuovi, e ogni manopola ora fa qualcosa.</p>
 <section><ol><li>Collega FM-1 a questo computer via USB, direttamente, e accendilo.</li><li>Chiudi VITTORIA Producer, FL Studio e ogni altra app che usa FM-1.</li><li>Collega anche il computer alla corrente.</li></ol></section>
 <section><button id=find class=go>1 · Trova FM-1</button>
 <button id=save disabled>2 · Salva backup</button>
@@ -20,7 +20,7 @@ label{display:block;margin:12px 0;color:#eee}input{accent-color:#d0ff43;width:18
 <small>Se FM-1 resta in modalità aggiornamento, ricollega il cavo, ricarica la pagina e ripeti: riprende da lì. Se non parte, tieni premuto OCT- mentre lo accendi e riapri questa pagina.</small></main>
 <script>
 'use strict';
-const PKG={file:'vittoria-0.5.fwsc',version:'0.5',product:'FM-1_965',sha:'c26431e4a89f2fdaf59537696981d0b5c6d8801d46f2b837ce4a58f9ebb7ff57'};
+const PKG={file:'vittoria-0.6.fwsc',version:'0.6',product:'FM-1_966',sha:'b7fbc03462e5fb6fd411cc1e0f1c9571cabebe511e7c8ca7ca56dceabcd626b2'};
 const T=Object.assign({start:2000,reply:5,loader:3000,reboot:3000,hs:1000,idleCheck:8000,idleWrite:180000,waitLoader:40000,waitReboot:45000,retry:1000},window.TEST_TIMES);
 const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 $('ver').textContent=PKG.version;
@@ -103,7 +103,7 @@ async function install(){
  if(!dev)throw new Fail('Scrittura finita, ma FM-1 non risponde. Spegnilo e riaccendilo, poi premi “Trova FM-1” per controllare la versione.');
  let h=await hello(dev.link),name=h?.name||dev.id;
  if(dev.id!==PKG.product||!h||!h.name.endsWith(' '+PKG.version))throw new Fail('FM-1 è ripartito, ma dichiara “'+name+'” e non la versione '+PKG.version+'.');
- saved=false;$('ok').checked=false;dev.hello=h;bar(100);say('Fatto: FM-1 usa '+name+'.','Ora riapri VITTORIA Producer e prova un accordo: il crepitio non deve più esserci.')}
+ saved=false;$('ok').checked=false;dev.hello=h;bar(100);say('Fatto: FM-1 usa '+name+'.','Gira SELECT mentre tieni un accordo: è il filtro. FX e ENV cambiano le quattro manopole.')}
 /* ---- buttons */
 function ready(){$('find').disabled=busy;$('save').disabled=busy||!dev?.hello;$('ok').disabled=busy||!dev;$('go').disabled=busy||!dev||!$('ok').checked||(!!dev.hello&&!saved);
  $('go').className=$('go').disabled?'':'go';$('save').className=dev?.hello&&!saved&&!busy?'go':'';$('find').className=dev?'':'go'}
