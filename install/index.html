@@ -1,0 +1,129 @@
+<!doctype html><html lang=it><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>VITTORIA • Aggiorna FM-1</title>
+<!-- SPDX-License-Identifier: GPL-3.0-only. The update protocol follows tools/fm1_install.py (C) 2026 Leo Kuroshita, Hügelton Instruments -->
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b0d10;color:#eee;font:16px/1.55 Arial,sans-serif;color-scheme:dark}main{max-width:640px;margin:auto;padding:28px 20px 60px}
+.logo{font:italic bold 24px Arial}.logo i,h1 i{color:#d0ff43}h1{font:italic 900 clamp(32px,8vw,50px)/1 Arial;letter-spacing:-1.5px;margin:26px 0 10px}p{color:#c3cbd4;margin:8px 0}
+section{background:#14171b;border:1px solid #30343a;border-radius:13px;padding:18px;margin:18px 0}ol{margin:0;padding-left:22px;color:#c3cbd4}li{margin:6px 0}
+button{font:bold 17px Arial;border:1px solid #393e44;border-radius:8px;background:#22262c;color:#eee;padding:14px 20px;cursor:pointer;margin:4px 6px 4px 0}button.go{background:#d0ff43;color:#101312;border-color:transparent}button:disabled{opacity:.4;cursor:default}
+label{display:block;margin:12px 0;color:#eee}input{accent-color:#d0ff43;width:18px;height:18px;vertical-align:-4px;margin-right:8px}
+#bar{height:14px;background:#22262c;border-radius:7px;overflow:hidden;margin:16px 0 8px}#fill{height:100%;width:0;background:linear-gradient(90deg,#bd9bff,#d0ff43);transition:width .2s}
+#state{font-weight:bold;color:#d0ff43;min-height:26px}#state.bad{color:#ff8d7d}#more{min-height:24px}small{color:#98a2ad}
+</style>
+<main><div class=logo><i>◢◢</i> VITTORIA</div><h1>AGGIORNA <i>FM-1</i></h1>
+<p>Installa <b>VITTORIA V12 OS <span id=ver></span></b>: toglie il crepitio dall’audio USB.</p>
+<section><ol><li>Collega FM-1 a questo computer via USB, direttamente, e accendilo.</li><li>Chiudi VITTORIA Producer, FL Studio e ogni altra app che usa FM-1.</li><li>Collega anche il computer alla corrente.</li></ol></section>
+<section><button id=find class=go>1 · Trova FM-1</button>
+<button id=save disabled>2 · Salva backup</button>
+<label><input type=checkbox id=ok disabled>Non staccherò il cavo e non spegnerò FM-1 fino alla fine</label>
+<button id=go disabled>3 · Aggiorna FM-1</button>
+<div id=bar role=progressbar aria-label="Avanzamento" aria-valuemin=0 aria-valuemax=100><div id=fill></div></div><div id=state role=status>Premi “Trova FM-1”.</div><p id=more></p></section>
+<small>Se FM-1 resta in modalità aggiornamento, ricollega il cavo, ricarica la pagina e ripeti: riprende da lì. Se non parte, tieni premuto OCT- mentre lo accendi e riapri questa pagina.</small></main>
+<script>
+'use strict';
+const PKG={file:'vittoria-0.5.fwsc',version:'0.5',product:'FM-1_965',sha:'c26431e4a89f2fdaf59537696981d0b5c6d8801d46f2b837ce4a58f9ebb7ff57'};
+const T=Object.assign({start:2000,reply:5,loader:3000,reboot:3000,hs:1000,idleCheck:8000,idleWrite:180000,waitLoader:40000,waitReboot:45000,retry:1000},window.TEST_TIMES);
+const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+$('ver').textContent=PKG.version;
+const say=(t,more='',bad=false)=>{$('state').textContent=t;$('state').className=bad?'bad':'';$('more').textContent=more};
+const bar=n=>{$('fill').style.width=n+'%';$('bar').setAttribute('aria-valuenow',n)};
+class Fail extends Error{}
+/* ---- wire format */
+function pack7(b){let o=[],a=0,n=0;for(let x of b){a|=x<<n;n+=8;while(n>=7){o.push(a&127);a>>>=7;n-=7}}if(n)o.push(a&127);return o}
+function unpack7(s){let o=[],a=0,n=0;for(let x of s){a|=(x&127)<<n;n+=7;if(n>=8){o.push(a&255);a>>>=8;n-=8}}return o}
+const QUERY=[0xF0,0,0x32,0x45,0,0,0,0x40,0x7F,0xF7],UPGRADE=[0xF0,0x22,0x24,0x35,0x7F,0xF7],END_CHECK=0xE0000000,END_WRITE=0xF0000000;
+const sum=a=>~a.reduce((x,y)=>x+y,0)&255,le=(v,n)=>Array.from({length:n},(_,i)=>Math.floor(v/2**(8*i))%256);
+function response(addr,data,fl=0){let n=data.length,m=[0,0x59,0x30,...le(n+8,2),0,fl,...le(addr,4),...le(n,2),0,...data];m.push(sum(m.slice(6)));return [0xF0,...pack7(m),0xF7]}
+function request(m){let u=unpack7(m.slice(1,-1));if(u.length!==15||u[0]||u[1]!==0x59||u[2]!==0x30||sum(u.slice(6,14))!==u[14])return null;
+ return {fl:u[6],addr:u[7]+u[8]*256+u[9]*65536+u[10]*16777216,n:u[11]+u[12]*256+u[13]*65536}}
+function identity(m){let d=unpack7(m.slice(1,-1));if(d.length!==34||d[0]||d[1]!==0x59||d[2]!==0x11)return null;let s='';for(let c of d.slice(6,33)){if(!c)break;s+=String.fromCharCode(c)}return /^[^_]+_\d+$/.test(s)?s:null}
+const isLoader=id=>/^ota-/i.test(id),ours=id=>/^FM-1_96\d$/.test(id)||id==='FM-1_000'||/^ota-FM-1_9\d\d$/.test(id);
+/* ---- MIDI */
+let midi,dev=null,image=null,busy=false,saved=false;
+const NAMES=/fm-?1|felucca|vittoria|ota|usb.?midi/i;
+class Link{
+ constructor(i,o){this.i=i;this.o=o;this.q=[];this.wait=null;this.buf=[]}
+ async open(){await this.i.open();await this.o.open();this.i.onmidimessage=e=>{for(let b of e.data){if(b===0xF0)this.buf=[];else if(b>=0xF8)continue;this.buf.push(b);
+   if(b===0xF7&&this.buf[0]===0xF0){let m=this.buf;this.buf=[];if(this.wait){let w=this.wait;this.wait=null;w(m)}else this.q.push(m)}}};await sleep(300)}
+ get lost(){return this.i.state!=='connected'||this.o.state!=='connected'}
+ send(m){this.o.send(m)}
+ read(ms){if(this.q.length)return Promise.resolve(this.q.shift());return new Promise(r=>{let t=setTimeout(()=>{this.wait=null;r(null)},ms);this.wait=m=>{clearTimeout(t);r(m)}})}
+ async close(){this.i.onmidimessage=null;try{await this.i.close();await this.o.close()}catch{}}
+}
+async function ask(link,msg,parse,tries=2){link.q=[];for(let k=0;k<tries;k++){link.send(msg);let end=performance.now()+T.hs,left;while((left=end-performance.now())>0){let m=await link.read(left);if(!m)break;let r=parse(m);if(r)return r}}return null}
+async function find(want){
+ let outs=[...midi.outputs.values()].filter(o=>o.state==='connected');
+ for(let i of midi.inputs.values()){if(i.state!=='connected'||!NAMES.test(i.name))continue;
+  let o=outs.find(x=>x.name===i.name);if(!o)continue;let l=new Link(i,o);
+  try{await l.open();let id=await ask(l,QUERY,identity);if(id&&(!want||want(id)))return {link:l,id,name:i.name}}catch{}
+  await l.close()}
+ return null}
+async function waitFor(want,ms){let end=performance.now()+ms;while(performance.now()<end){let d=await find(want);if(d)return d;await sleep(T.retry)}return null}
+/* ---- backup, and the version, over kit_backup's SysEx */
+const TAG=[0x7D,0x56,0x56],a3=a=>[a&127,a>>7&127,a>>14&127];
+const reply=cmd=>m=>m[1]===TAG[0]&&m[2]===TAG[1]&&m[3]===TAG[2]&&m[4]===cmd?m.slice(5,-1):null;
+async function hello(link){let r=await ask(link,[0xF0,...TAG,0,0xF7],reply(0));if(!r)return null;let n=r[2],reg=[],p=3;for(let i=0;i<n;i++,p+=4)reg.push({at:r[p]|r[p+1]<<7|r[p+2]<<14,sectors:r[p+3]});
+ return {reg,name:String.fromCharCode(...r.slice(p).filter(x=>x))}}
+function unpackHi(s){let o=[];for(let i=0;i<s.length;){let h=s[i++];for(let j=0;j<7&&i<s.length;j++)o.push(s[i++]|(h>>j&1)<<7)}return o}
+async function backup(link,h,step){let out=[],all=h.reg.reduce((a,r)=>a+r.sectors*16,0),k=0;
+ for(let r of h.reg){let data=[];for(let at=r.at;at<r.at+r.sectors*4096;at+=256){
+   let m=await ask(link,[0xF0,...TAG,1,...a3(at),0,2,0xF7],x=>{let b=reply(1)(x);return b&&b[0]===(at&127)&&b[1]===(at>>7&127)&&b[2]===(at>>14&127)?b:null},3);
+   if(!m||m[3]!==0)throw new Fail('Lettura del backup non riuscita. Nulla è stato modificato.');
+   let d=unpackHi(m.slice(4));if(d.length!==256)throw new Fail('Backup incompleto. Nulla è stato modificato.');data.push(...d);step(++k/all)}
+  out.push({address:r.at,data:btoa(data.reduce((s,c)=>s+String.fromCharCode(c),''))})}
+ return {format:'vittoria-fm1-backup',version:1,firmware:h.name,date:new Date().toISOString(),regions:out}}
+/* ---- the package: whole and exactly the one this page was made for */
+async function load(){if(image)return;let r=await fetch(PKG.file,{cache:'no-store'});if(!r.ok)throw new Fail('Non riesco a scaricare il firmware. Controlla la connessione.');
+ let raw=new Uint8Array(await r.arrayBuffer()),h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',raw))].map(x=>x.toString(16).padStart(2,'0')).join('');
+ if(h!==PKG.sha)throw new Fail('Il file del firmware non è integro. Ricarica la pagina. Nulla è stato modificato.');
+ let o=new Uint8Array(raw.length-20);for(let i=0;i<20;i++)o.set(raw.subarray(i*48,i*48+47),i*47);o.set(raw.subarray(960),940);image=o}
+/* ---- the update: the device asks for parts, we answer */
+async function serve(link,finish,idle,step){let last=performance.now(),served=0;for(;;){
+ let m=await link.read(1000);
+ if(!m){if(link.lost)return {served,lost:true};if(performance.now()-last>idle)return {served,lost:false};continue}
+ let r=request(m);if(!r)continue;last=performance.now();
+ if(r.addr===END_CHECK||r.addr===END_WRITE){link.send(response(r.addr,[115,117,99,99,101,115,115,0]));if(r.addr===finish)return {served,done:true};continue}
+ if(r.n>512||r.addr+r.n>image.length)throw new Fail('FM-1 ha chiesto dati fuori dal pacchetto. Aggiornamento interrotto.');
+ await sleep(T.reply);try{link.send(response(r.addr,image.subarray(r.addr,r.addr+r.n),r.fl))}catch{return {served,lost:true}}
+ served++;step(served,r.addr+r.n)}}
+async function install(){
+ let l=dev.link;
+ if(!isLoader(dev.id)){
+  say('Controllo del pacchetto…','FM-1 verifica i dati. Non ha ancora scritto nulla.');l.send(UPGRADE);await sleep(T.start);
+  let r=await serve(l,END_CHECK,T.idleCheck,k=>bar(Math.min(8,k/3)));await l.close();
+  if(!r.done)throw new Fail(r.lost?'FM-1 si è scollegato prima della scrittura. Non è stato modificato.':'FM-1 ha interrotto il controllo. Non è stato modificato: riavvialo e riprova.');
+  bar(10);say('FM-1 passa in modalità aggiornamento…','Se Chrome chiede un permesso, consentilo.');await sleep(T.loader);
+  dev=await waitFor(isLoader,T.waitLoader);
+  if(!dev)throw new Fail('Non vedo la modalità aggiornamento. Ricollega il cavo USB, ricarica la pagina e premi “Trova FM-1”: riprende da lì.');
+  l=dev.link}
+ say('Scrittura in corso… NON staccare il cavo','Può restare fermo qualche istante: è normale.');l.send(UPGRADE);await sleep(T.start);
+ let r=await serve(l,END_WRITE,T.idleWrite,(k,end)=>{let p=Math.min(99,Math.floor(end*100/image.length));bar(10+p*.85)});await l.close();
+ if(!r.done)throw new Fail('La scrittura si è interrotta. Ricollega il cavo USB, ricarica la pagina e premi “Trova FM-1”: riprende da lì.');
+ bar(96);say('Riavvio di FM-1…');await sleep(T.reboot);
+ dev=await waitFor(id=>!isLoader(id),T.waitReboot);
+ if(!dev)throw new Fail('Scrittura finita, ma FM-1 non risponde. Spegnilo e riaccendilo, poi premi “Trova FM-1” per controllare la versione.');
+ let h=await hello(dev.link),name=h?.name||dev.id;
+ if(dev.id!==PKG.product||!h||!h.name.endsWith(' '+PKG.version))throw new Fail('FM-1 è ripartito, ma dichiara “'+name+'” e non la versione '+PKG.version+'.');
+ saved=false;$('ok').checked=false;dev.hello=h;bar(100);say('Fatto: FM-1 usa '+name+'.','Ora riapri VITTORIA Producer e prova un accordo: il crepitio non deve più esserci.')}
+/* ---- buttons */
+function ready(){$('find').disabled=busy;$('save').disabled=busy||!dev?.hello;$('ok').disabled=busy||!dev;$('go').disabled=busy||!dev||!$('ok').checked||(!!dev.hello&&!saved);
+ $('go').className=$('go').disabled?'':'go';$('save').className=dev?.hello&&!saved&&!busy?'go':'';$('find').className=dev?'':'go'}
+async function run(fn){if(busy)return;busy=true;ready();let lock;try{lock=await navigator.wakeLock?.request('screen')}catch{}
+ try{await fn()}catch(e){say(e instanceof Fail?e.message:'Errore: '+e.message,'',true);if(fn===install)dev=null}finally{busy=false;try{await lock?.release()}catch{}ready()}}
+$('find').onclick=()=>run(async()=>{
+ if(!navigator.requestMIDIAccess)throw new Fail('Questo browser non può collegarsi a FM-1. Usa Chrome sul computer.');
+ say('Cerco FM-1…','Consenti l’accesso MIDI se Chrome lo chiede.');bar(0);saved=false;$('ok').checked=false;if(dev){await dev.link.close();dev=null}
+ try{midi=await navigator.requestMIDIAccess({sysex:true})}catch{throw new Fail('Accesso MIDI negato. Consentilo dalle informazioni sul sito, accanto all’indirizzo, e ricarica.')}
+ let d=await find();
+ if(!d){let n=[...midi.inputs.values()].map(x=>x.name);throw new Fail('FM-1 non trovato. Porte viste: '+(n.join(' · ')||'nessuna')+'.')}
+ if(!ours(d.id)){await d.link.close();throw new Fail('Questo FM-1 non usa il firmware Vittoria ('+d.id+'). Per sicurezza la pagina si ferma: usa M-UPGRADE.')}
+ await load();dev=d;
+ if(isLoader(d.id)){say('FM-1 è in modalità aggiornamento.','Un aggiornamento è rimasto a metà: metti la spunta e premi Aggiorna per completarlo.');return}
+ dev.hello=await hello(d.link);
+ if(!dev.hello){say('FM-1 trovato in modalità di recupero.','Metti la spunta e premi Aggiorna.');return}
+ say('Trovato: '+dev.hello.name+'.',dev.hello.name.endsWith(' '+PKG.version)?'È già la versione '+PKG.version+': non serve aggiornare.':'Ora salva il backup delle tue impostazioni.')});
+$('save').onclick=()=>run(async()=>{say('Backup in corso…');let b=await backup(dev.link,dev.hello,x=>bar(Math.round(x*100)));
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(b)],{type:'application/json'}));a.download='FM1-backup-'+b.date.slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+ saved=true;bar(0);say('Backup salvato nei Download.','Metti la spunta, poi premi “Aggiorna FM-1”.')});
+$('ok').onchange=ready;$('go').onclick=()=>run(install);
+window.onbeforeunload=e=>{if(busy)e.preventDefault()};
+</script></html>
