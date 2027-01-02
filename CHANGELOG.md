@@ -1,5 +1,9 @@
 # Changes
 
+## 0.5
+USB audio: no more crackle when the processor works above about 30 %. The stream keeps a whole render in hand (about
+5 ms more delay, over USB only). Nothing else changed from 0.4. Tested in a simulation only.
+
 ## 0.4
 PATTERN, a sequencer you write yourself (SEQ): 8 patterns of 1, 2, 4 or 8 bars in 4/4, on a 1/8 or 1/16 grid, up to three
 notes a step, by steps or live on the click (REC); they stay after a power-off, and a GARAGE setup recalls its pattern.

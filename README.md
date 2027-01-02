@@ -4,7 +4,7 @@ Firmware per M-VAVE FM-1. *Drive your sound.*
 
 ![Il cruscotto](docs/screen.png)
 
-**Stato: 0.4.** La 0.1 e la 0.2 sono state installate su un FM-1 vero. Il sequencer PATTERN della 0.4 è provato nel simulatore.
+**Stato: 0.5.** La 0.1 e la 0.2 sono state installate su un FM-1 vero. Il sequencer PATTERN della 0.4 è provato nel simulatore.
 
 ## Cosa contiene
 
@@ -57,7 +57,7 @@ Al massimo 6 voci (12 sul web); se il processore rallenta, il firmware ne usa me
 
 ## Compilare
 
-Su GitHub la compilazione parte da sola a ogni modifica del ramo `firmware-0.4`. Il pacchetto `vittoria-0.4.fwsc` è
+Su GitHub la compilazione parte da sola a ogni modifica del ramo `firmware-0.5`. Il pacchetto `vittoria-0.5.fwsc` è
 tra gli Artifacts del run, nella scheda Actions.
 In locale: `tools/get_toolchain.sh`, l'AC79 SDK di JieLi, poi `./build.sh`.
 
